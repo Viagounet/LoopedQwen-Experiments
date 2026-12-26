@@ -18,10 +18,15 @@ dans [`docs/journal.md`](docs/journal.md).
   génération SGLang batch 32, prompt 512 : baseline 543 tok/s, K=2 469
   (−14 %), K=3 419 (−23 %) ; HF avec cache 316 tok/s. Train batch 8,
   séquence 512 : ≈ 1 925 / 1 701 / 1 530 tok/s.
-- Benchmarks GSM8K/MATH/HotpotQA baseline vs loopé : en cours.
+- **Benchmarks training-free** (`logs/2026-12-26_215020_bench-sglang/`,
+  0,17 $) : le loop sans entraînement **dégrade** les scores.
+  GSM8K n=200 : 67,5 % baseline → 65,5 % K=2 → 59,5 % K=3.
+  MATH n=100 : 36 → 33 → 30 %. HotpotQA n=100 : EM 45 → 38 → 37 %,
+  F1 0,62 → 0,53 → 0,48. IC larges, K=2 reste dans le bruit sur
+  GSM8K/MATH, K=3 et HotpotQA dégradent nettement.
 - GRPO : verl + SGLang patché, pas encore lancé.
 - Budget Modal : 50 $ max, 25 $ de crédits disponibles au départ ;
-  dépensé au 2026-12-26 au soir ≈ 1,4 $ (échecs inclus, plafond compté
+  dépensé au 2026-12-26 au soir ≈ 1,6 $ (échecs inclus, plafond compté
   par le garde-fou ; le tableau de bord Modal fait foi).
 
 ## Leçons
@@ -60,6 +65,17 @@ dans [`docs/journal.md`](docs/journal.md).
   pour survivre aux redémarrages du client.
 - SGLang et verl exigent des versions de transformers différentes :
   benchmarks et GRPO partagent l'environnement verrouillé de verl.
+
+### Résultats
+
+- **Training-free ≠ gratuit en qualité sur ce modèle** : contrairement
+  aux gains rapportés dans la littérature citée au départ (récupération
+  d'une partie des gains entraînés), boucler Qwen3.5-2B-Base sans
+  entraînement dégrade GSM8K/MATH/HotpotQA, de plus en plus avec K.
+  Hypothèses à tester : α et fenêtre non optimaux (balayage perplexité
+  à faire), modèle Base déjà fort en maths, hybride DeltaNet jamais
+  bouclé dans la littérature citée. C'est précisément ce que le GRPO /
+  un continued pretraining doit corriger — ou infirmer.
 
 ### Méthode
 

@@ -45,3 +45,7 @@ le détail chiffré dans `logs/<run>/`.
   316 tok/s. Train batch 8 séq. 512 : ≈ 1 925 / 1 701 / 1 530 tok/s.
 - **21 h 50** — Benchmarks GSM8K/MATH/HotpotQA baseline vs loopé lancés
   (SGLang, batch 64).
+- **21 h 59** — **Benchmarks terminés** (`logs/2026-12-26_215020_bench-sglang/`,
+  0,17 $) : loop training-free dégrade les scores. GSM8K 67,5 → 65,5 (K=2)
+  → 59,5 % (K=3) ; MATH 36 → 33 → 30 % ; HotpotQA EM 45 → 38 → 37 %,
+  F1 0,62 → 0,53 → 0,48. Documentation mise à jour et poussée.
