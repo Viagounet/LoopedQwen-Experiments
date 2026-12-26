@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "looped_qwen"
+version = "0.1.0"
+description = "Training-free looped (recurrent-depth) forward for Qwen3.5 text models"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.4",
+    # Needs a transformers release that ships the `qwen3_5` model family.
+    # Only the eval scripts import transformers; the core package and tests use torch only.
+    "transformers",
+    "accelerate",  # device_map="auto"
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+# Optional fast Gated DeltaNet kernels; transformers falls back to a slower torch path without them.
+fast = ["flash-linear-attention"]
+modal = ["modal"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-q"
