@@ -18,3 +18,5 @@ consignés. Le détail de chaque expérience vit dans `logs/<run>/`
 ## Leçons
 
 _(à remplir au fil des expériences)_
+
+- Chaîne de push vérifiée le 2026-12-26 (commit initial 6a886b7).
