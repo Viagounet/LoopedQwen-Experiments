@@ -1,0 +1,218 @@
+diff --git a/python/sglang/srt/configs/qwen3_5.py b/python/sglang/srt/configs/qwen3_5.py
+index 98de12f..d648add 100644
+--- a/python/sglang/srt/configs/qwen3_5.py
++++ b/python/sglang/srt/configs/qwen3_5.py
+@@ -20,6 +20,11 @@ class Qwen3_5TextConfig(Qwen3NextConfig):
+         self,
+         **kwargs,
+     ):
++        # Physical loop window; num_hidden_layers then counts virtual layers.
++        loop_start = kwargs.pop("loop_start", None)
++        loop_end = kwargs.pop("loop_end", None)
++        loop_alphas = kwargs.pop("loop_alphas", ())
++        loop_physical_layers = kwargs.pop("loop_physical_layers", None)
+         # HF Qwen3.5 checkpoints may provide RoPE settings under rope_parameters.
+         # Normalize it before parent init so downstream code sees the expected values.
+         rope_parameters = kwargs.pop("rope_parameters", None)
+@@ -32,6 +37,10 @@ class Qwen3_5TextConfig(Qwen3NextConfig):
+ 
+         # Keep both names for compatibility with model code paths that read either.
+         self.rope_parameters = rope_parameters or self.rope_scaling
++        self.loop_start = loop_start
++        self.loop_end = loop_end
++        self.loop_alphas = loop_alphas
++        self.loop_physical_layers = loop_physical_layers
+ 
+ 
+ class Qwen3_5Config(PretrainedConfig):
+diff --git a/python/sglang/srt/configs/qwen3_5_loop.py b/python/sglang/srt/configs/qwen3_5_loop.py
+new file mode 100644
+index 0000000..0dd5a1a
+--- /dev/null
++++ b/python/sglang/srt/configs/qwen3_5_loop.py
+@@ -0,0 +1,96 @@
++"""Looped window of a Qwen3.5 text stack, served as virtual layers.
++
++``num_hidden_layers`` counts virtual layers, so every (layer, pass) pair owns its
++KV pages and Gated DeltaNet state. The checkpoint keeps the physical layers: the
++loader copies each window weight to all of its virtual layers.
++"""
++
++import re
++from typing import Any, Iterable, Iterator, Optional, Tuple
++
++import msgspec
++
++# Decoder layers only: "visual.blocks.N" and "mtp.layers.N" must not match.
++_DECODER_LAYER = re.compile(r"^((?:model\.)?(?:language_model\.)?layers\.)(\d+)(\..+)$")
++
++
++class LoopSchedule(msgspec.Struct, frozen=True, kw_only=True):
++    """Physical window [start, end) run once per entry of ``alphas``."""
++
++    start: int
++    end: int
++    alphas: Tuple[float, ...]
++
++    @property
++    def is_damped(self) -> bool:
++        return any(alpha != 1.0 for alpha in self.alphas)
++
++    @property
++    def num_extra_layers(self) -> int:
++        return (self.end - self.start) * (len(self.alphas) - 1)
++
++    def virtual_layers(self, layer_id: int) -> Tuple[int, ...]:
++        """Virtual layers that run physical layer ``layer_id``."""
++        if layer_id < self.start:
++            return (layer_id,)
++        if layer_id >= self.end:
++            return (layer_id + self.num_extra_layers,)
++        width = self.end - self.start
++        return tuple(layer_id + k * width for k in range(len(self.alphas)))
++
++    def alpha_after(self, virtual_layer_id: int) -> Optional[float]:
++        """Damping to apply after this virtual layer; None inside a pass."""
++        width = self.end - self.start
++        pass_idx, remainder = divmod(virtual_layer_id + 1 - self.start, width)
++        if remainder or not 1 <= pass_idx <= len(self.alphas):
++            return None
++        return self.alphas[pass_idx - 1]
++
++    def expand_weights(
++        self, weights: Iterable[Tuple[str, Any]]
++    ) -> Iterator[Tuple[str, Any]]:
++        """Rename physical-layer weights to virtual layers, repeating the window."""
++        for name, weight in weights:
++            match = _DECODER_LAYER.match(name)
++            if match is None:
++                yield name, weight
++                continue
++            prefix, layer_id, suffix = match.groups()
++            for virtual_id in self.virtual_layers(int(layer_id)):
++                yield f"{prefix}{virtual_id}{suffix}", weight
++
++
++def build_loop_schedule(
++    *,
++    start: Optional[int],
++    end: Optional[int],
++    alphas: Iterable[float],
++    num_physical_layers: Optional[int],
++    num_hidden_layers: int,
++    full_attention_interval: int,
++) -> Optional[LoopSchedule]:
++    """The configured loop, or None when no alphas are given."""
++    alphas = tuple(float(alpha) for alpha in alphas)
++    if not alphas:
++        return None
++    if start is None or end is None or not 0 <= start < end:
++        raise ValueError(f"loop_alphas needs 0 <= loop_start < loop_end, got {start}, {end}")
++    if any(not 0.0 < alpha <= 1.0 for alpha in alphas):
++        raise ValueError(f"loop_alphas must be in (0, 1], got {alphas}")
++    # Layer types come from the layer index, so passes must keep the motif aligned.
++    if start % full_attention_interval or end % full_attention_interval:
++        raise ValueError(
++            f"loop window [{start}, {end}) must align on {full_attention_interval} layers"
++        )
++    schedule = LoopSchedule(start=start, end=end, alphas=alphas)
++    if num_physical_layers is None or end > num_physical_layers:
++        raise ValueError(
++            f"loop_physical_layers={num_physical_layers} must count the checkpoint layers"
++        )
++    # The loader drops layers past num_hidden_layers without an error.
++    if num_hidden_layers != num_physical_layers + schedule.num_extra_layers:
++        raise ValueError(
++            f"num_hidden_layers={num_hidden_layers} must be loop_physical_layers="
++            f"{num_physical_layers} + {schedule.num_extra_layers} repeated layers"
++        )
++    return schedule
+diff --git a/python/sglang/srt/models/qwen3_5.py b/python/sglang/srt/models/qwen3_5.py
+index f3cf967..8fd71fd 100644
+--- a/python/sglang/srt/models/qwen3_5.py
++++ b/python/sglang/srt/models/qwen3_5.py
+@@ -42,6 +42,7 @@ from sglang.srt.configs.qwen3_5 import (
+     Qwen3_5MoeConfig,
+     Qwen3_5TextConfig,
+ )
++from sglang.srt.configs.qwen3_5_loop import LoopSchedule, build_loop_schedule
+ 
+ # Distributed
+ from sglang.srt.distributed import get_pp_indices
+@@ -1855,6 +1856,25 @@ class Qwen3_5ForCausalLM(nn.Module):
+             self.norm = PPMissingLayer()
+ 
+         self.layers_to_capture = []
++        self.loop = self._build_loop(config)
++
++    def _build_loop(self, config: Qwen3_5TextConfig) -> Optional[LoopSchedule]:
++        # Models reusing this backbone may bring a config without loop fields.
++        if not isinstance(config, Qwen3_5TextConfig):
++            return None
++        loop = build_loop_schedule(
++            start=config.loop_start,
++            end=config.loop_end,
++            alphas=config.loop_alphas,
++            num_physical_layers=config.loop_physical_layers,
++            num_hidden_layers=config.num_hidden_layers,
++            full_attention_interval=config.full_attention_interval,
++        )
++        if loop is not None and (
++            self.pp_group.world_size > 1 or not _qwen3_5_is_dense(config)
++        ):
++            raise NotImplementedError("Looped Qwen3.5 requires a dense model and PP=1")
++        return loop
+ 
+     def _build_embed_tokens(self, config: Qwen3_5TextConfig) -> nn.Module:
+         """Embedding sharding hook for models reusing this backbone."""
+@@ -1944,9 +1964,13 @@ class Qwen3_5ForCausalLM(nn.Module):
+             )
+ 
+         aux_hidden_states = AuxHiddenStateList()
++        damped_loop = self.loop if self.loop and self.loop.is_damped else None
++        loop_state = None
+         # Pass through decoder layers
+         for layer_idx in range(self.start_layer, self.end_layer):
+             layer = self.layers[layer_idx]
++            if damped_loop is not None and layer_idx == damped_loop.start:
++                loop_state = residual_batch.snapshot(hidden_states, forward_batch)
+             with get_global_expert_distribution_recorder().with_current_layer(
+                 layer_idx
+             ):
+@@ -1972,6 +1996,18 @@ class Qwen3_5ForCausalLM(nn.Module):
+                     input_deepstack_embeds[:, sep : sep + self.hidden_size],
+                 )
+ 
++            if damped_loop is not None:
++                alpha = damped_loop.alpha_after(layer_idx)
++                if alpha is not None:
++                    output = residual_batch.snapshot(hidden_states, forward_batch)
++                    loop_state = torch.lerp(
++                        loop_state.float(), output.float(), alpha
++                    ).to(output.dtype)
++                    # The next add+norm may update the written residual in place.
++                    hidden_states = residual_batch.set_written(
++                        loop_state.clone(), forward_batch
++                    )
++
+         if not self.pp_group.is_last_rank:
+             return residual_batch.to_pp(hidden_states, forward_batch)
+ 
+@@ -1990,6 +2026,8 @@ class Qwen3_5ForCausalLM(nn.Module):
+ 
+     def load_weights(self, weights: Iterable[Tuple[str, torch.Tensor]]):
+         weights = QWEN3_5_KV_SCALE_MAPPER.apply(weights)
++        if self.loop is not None:
++            weights = self.loop.expand_weights(weights)
+         stacked_params_mapping = [
+             # (param_name, shard_name, shard_id)
+             ("qkv_proj", "q_proj", "q"),
+@@ -2465,6 +2503,8 @@ class Qwen3_5ForConditionalGeneration(Qwen3VLForConditionalGeneration):
+ 
+     def load_weights(self, weights: Iterable[Tuple[str, torch.Tensor]]):
+         weights = QWEN3_5_KV_SCALE_MAPPER.apply(weights)
++        if self.model.loop is not None:
++            weights = self.model.loop.expand_weights(weights)
+         stacked_params_mapping = [
+             # (param_name, shard_name, shard_id)
+             ("qkv_proj", "q_proj", "q"),

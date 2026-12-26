@@ -140,8 +140,8 @@ parité ci-dessus servira de garde-fou.
 * Dépendance à la structure interne de transformers (noms d'attributs, boucle sur
   `self.layers`, signature des couches) : couverte par les erreurs explicites et le test
   de parité, mais une nouvelle version peut casser le mécanisme.
-* vLLM / SGLang ne supporteront pas l'architecture modifiée : éval et génération passent
-  par transformers.
+* SGLang ne supporte la boucle qu'avec notre patch (`docs/verl_sglang.md`), pas encore
+  exécuté sur GPU ; vLLM ne la supporte pas.
 
 ## 5. Plan
 
@@ -157,7 +157,8 @@ lm-evaluation-harness avec un modèle custom) sur la meilleure poignée de confi
   dépliée), et un `layer_types` déplié pour dimensionner le cache.
 * Test de cohérence : la génération incrémentale doit donner les mêmes logits que le
   forward pleine séquence de la phase 1 (qui sert d'oracle).
-* `generate()` HF avec le modèle déplié ; pas de vLLM/SGLang.
+* Réalisation retenue : couches virtuelles dans SGLang (`docs/verl_sglang.md`) plutôt qu'un
+  cache HF.
 
 ### Phase 3 — continued pretraining
 * Entraîner le modèle bouclé (éventuellement seulement la fenêtre + paramètres ajoutés).

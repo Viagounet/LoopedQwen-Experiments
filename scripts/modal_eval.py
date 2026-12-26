@@ -21,14 +21,17 @@ import modal
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))  # so add_local_python_source can find looped_qwen
 
+from looped_qwen import versions  # noqa: E402
+
+CPU_CORES, MEMORY_GIB = 4.0, 16.0
 APP_NAME = "looped-qwen-eval"
 ALLOWED_GPUS = ("L4", "A10G")
 DEFAULT_TIMEOUT_MIN = 30
 CACHE_DIR = "/cache"
 
 image = (
-    modal.Image.debian_slim(python_version="3.11")
-    .pip_install("torch>=2.4", "transformers", "accelerate")
+    modal.Image.debian_slim(python_version=versions.PYTHON)
+    .pip_install(*versions.HF_PACKAGES)
     .env({"HF_HOME": f"{CACHE_DIR}/hf"})
     .add_local_python_source("looped_qwen")  # reuse the package code as-is
 )
@@ -36,7 +39,10 @@ hf_cache = modal.Volume.from_name("looped-qwen-hf-cache", create_if_missing=True
 app = modal.App(APP_NAME, image=image)
 
 
-@app.function(gpu="L4", timeout=DEFAULT_TIMEOUT_MIN * 60, retries=0, volumes={CACHE_DIR: hf_cache})
+@app.function(
+    gpu="L4", cpu=CPU_CORES, memory=int(MEMORY_GIB * 1024), timeout=DEFAULT_TIMEOUT_MIN * 60, retries=0,
+    volumes={CACHE_DIR: hf_cache},
+)
 def run_eval(
     model_id: str,
     text: str | None,
@@ -46,11 +52,15 @@ def run_eval(
     max_length: int,
     max_chunks: int | None,
 ) -> dict:
-    """Load the model on the GPU and run baseline + grid; returns the JSON report."""
+    """Load the model on the GPU and run baseline + grid; returns the packed report."""
+    import time
+
     import torch
 
     from looped_qwen.eval import DEFAULT_TEXT, load_model_and_tokenizer, run_grid
+    from looped_qwen.grid import format_table
 
+    start = time.monotonic()
     model, tokenizer = load_model_and_tokenizer(model_id, "bfloat16", "cuda")
     hf_cache.commit()  # persist downloaded weights for the next run
     report = run_grid(
@@ -60,7 +70,13 @@ def run_eval(
     report["model_id"] = model_id
     report["gpu"] = torch.cuda.get_device_name(0)
     report["peak_memory_gb"] = torch.cuda.max_memory_allocated() / 1e9
-    return report
+    rows = [report["baseline"], *report["results"]]
+    files = {
+        "perplexity.json": json.dumps(report, indent=2),
+        "metrics.jsonl": "".join(json.dumps({"kind": "perplexity", **row}) + "\n" for row in rows),
+        "notes.md": f"# perplexity\n\n```\n{format_table(report)}\n```\n",
+    }
+    return {"files": {k: v.encode("utf-8") for k, v in files.items()}, "seconds": time.monotonic() - start}
 
 
 def _csv(value: str, cast: type) -> list:
@@ -78,9 +94,11 @@ def main(
     max_chunks: int = 4,
     gpu: str = "L4",
     timeout_minutes: int = DEFAULT_TIMEOUT_MIN,
-    output: str = "results/modal_perplexity.json",
+    name: str = "perplexity",
+    budget_usd: float = 25.0,
 ) -> None:
-    from looped_qwen.grid import build_grid, format_table  # torch-free: runs on the local client
+    from looped_qwen.grid import build_grid  # torch-free: runs on the local client
+    from looped_qwen.modal_common import launch
 
     if gpu not in ALLOWED_GPUS:
         raise SystemExit(f"--gpu must be one of {ALLOWED_GPUS} (budget guard), got {gpu!r}")
@@ -91,10 +109,12 @@ def main(
 
     text = Path(text_file).read_text(encoding="utf-8") if text_file else None
     fn = run_eval.with_options(gpu=gpu, timeout=timeout_minutes * 60)
-    report = fn.remote(model_id, text, win, its, als, max_length, max_chunks or None)
-
-    print(format_table(report))
-    out = Path(output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"\nGPU={report['gpu']} peak_mem={report['peak_memory_gb']:.1f} GB -> {out}")
+    settings = {
+        "model_id": model_id, "text_file": text_file or "built-in", "windows": win, "iterations": its, "alphas": als,
+        "max_length": max_length, "max_chunks": max_chunks,
+    }
+    logger = launch(
+        lambda: fn.remote(model_id, text, win, its, als, max_length, max_chunks or None), name, settings, gpu,
+        15 * 60, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd,
+    )
+    print((logger.dir / "notes.md").read_text(encoding="utf-8"))

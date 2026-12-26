@@ -1,0 +1,102 @@
+# GRPO on GSM8K with Qwen3.5-2B, one GPU shared by FSDP2 (actor) and SGLang (rollout).
+#
+# Overlay on verl's own `ppo_trainer` config, for the commit pinned in
+# src/looped_qwen/versions.py. Do not launch it directly: the loop must be given both to
+# the HF actor (LOOPED_QWEN_LOOP) and to SGLang (json_model_override_args), and
+# looped_qwen.verl_run.build_command derives the two from a single LoopConfig. Paths and the
+# number of steps come from there as well. Pilot values; nothing here has been tuned.
+
+hydra:
+  searchpath:
+    - pkg://verl.trainer.config
+
+defaults:
+  - ppo_trainer
+  - _self_
+
+algorithm:
+  adv_estimator: grpo
+  use_kl_in_reward: false
+
+data:
+  train_batch_size: 32
+  max_prompt_length: 640
+  max_response_length: 384
+  filter_overlong_prompts: true
+  truncation: error
+  shuffle: true
+  seed: 0
+  dataloader_num_workers: 2
+  apply_chat_template_kwargs:
+    enable_thinking: false
+
+reward:
+  num_workers: 2
+  custom_reward_function:
+    name: compute_score
+
+actor_rollout_ref:
+  model:
+    # The FSDP engine rejects false. Packing needs flash_attention_2, verl's default.
+    use_remove_padding: true
+    use_fused_kernels: false
+    enable_gradient_checkpointing: true
+
+  actor:
+    strategy: fsdp2
+    ppo_mini_batch_size: 32
+    use_dynamic_bsz: true
+    ppo_max_token_len_per_gpu: 16384
+    ppo_epochs: 1
+    clip_ratio: 0.2
+    entropy_coeff: 0
+    use_kl_loss: false
+    use_torch_compile: false
+    freeze_vision_tower: true
+    optim:
+      lr: 1.0e-06
+    fsdp_config:
+      # fp32 weights: a 1e-6 update is lost in bf16. Offloaded while SGLang generates.
+      model_dtype: fp32
+      param_offload: true
+      optimizer_offload: true
+      use_torch_compile: false
+    checkpoint:
+      save_contents: [hf_model]
+
+  ref:
+    strategy: fsdp2
+
+  rollout:
+    name: sglang
+    "n": 8  # quoted: a bare n is a boolean in some YAML 1.1 readers
+    temperature: 1.0
+    top_p: 1.0
+    tensor_model_parallel_size: 1
+    gpu_memory_utilization: 0.4
+    max_model_len: 1024
+    max_num_seqs: 64
+    # Real weights at start-up, so that a bad weight sync shows up as a change.
+    load_format: auto
+    free_cache_engine: true
+    enforce_eager: false
+    calculate_log_probs: true
+    agent:
+      num_workers: 2
+    engine_kwargs:
+      sglang:
+        # Off until the parity checks pass with them (docs/verl_sglang.md, risks).
+        disable_radix_cache: true
+        disable_prefill_cuda_graph: true
+
+trainer:
+  project_name: looped_qwen
+  experiment_name: grpo_gsm8k
+  logger: [console, file]
+  nnodes: 1
+  n_gpus_per_node: 1
+  balance_batch: false
+  val_before_train: true
+  test_freq: -1
+  save_freq: -1
+  resume_mode: disable

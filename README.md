@@ -3,9 +3,9 @@
 Transformer **Qwen3.5-2B** en *looped transformer* (profondeur récurrente) en réappliquant
 un bloc de couches existant plusieurs fois — **premier test sans entraînement**.
 
-> **État : prototype, non entraîné.** Le code exécute un forward bouclé sur le modèle
-> d'origine et mesure la perplexité. Testé uniquement sur un faux modèle miniature (CPU) ;
-> pas encore exécuté sur le vrai Qwen3.5-2B.
+> **État : prototype, aucun résultat.** Forward bouclé, benchmarks, mesures de vitesse et
+> GRPO (verl + SGLang patché) sont écrits et testés sur CPU avec de faux modèles. Rien n'a
+> encore tourné sur le vrai Qwen3.5-2B ni sur GPU.
 
 ## Idée
 
@@ -22,7 +22,11 @@ h <- h + alpha * (F(h) - h)        # F = un passage dans les 4 couches de la fen
 * Phase 1 en `use_cache=False` : chaque itération recalcule l'état récurrent DeltaNet
   depuis zéro sur la séquence, donc **états séparés par itération par construction**.
 
-Détails, justification et risques : [`docs/design.md`](docs/design.md).
+Documentation :
+
+* [`docs/design.md`](docs/design.md) : choix de design et risques de la boucle ;
+* [`docs/benchmarks_grpo.md`](docs/benchmarks_grpo.md) : protocole, tailles, coûts, commandes ;
+* [`docs/verl_sglang.md`](docs/verl_sglang.md) : patch SGLang, plugin verl, étapes de validation.
 
 ## Utilisation
 
@@ -48,7 +52,8 @@ des proxies le temps d'un appel, puis restaure le modèle.
 ## Installation
 
 ```bash
-pip install -e ".[dev]"          # torch, transformers, accelerate, pytest
+pip install -e ".[dev]"          # torch, transformers, accelerate, pytest, matplotlib
+pip install -e ".[bench]"        # + datasets et matplotlib, pour les benchmarks
 pip install -e ".[dev,fast]"     # + kernels flash-linear-attention (optionnel, GPU)
 ```
 
@@ -60,8 +65,15 @@ Il faut une version de `transformers` qui inclut la famille `qwen3_5`.
 pytest
 ```
 
-Les tests utilisent un faux modèle miniature (`tests/fake_qwen.py`) qui imite la structure
-HF : CPU uniquement, aucun téléchargement, `transformers` non requis. Ils couvrent :
+CPU uniquement, faux modèle miniature (`tests/fake_qwen.py`), `transformers` non requis. Deux
+tests lisent les clones de SGLang et de verl dans `.vendor_src/` et sont sautés s'ils manquent.
+
+Benchmarks, vitesse et GRPO : extraction et scores, générateurs contre une implémentation de
+référence, logs et figures, checkpoint déroulé égal à la boucle (K=2, alpha=1), liaison des
+poids, application du patch SGLang, clés de config verl, import des logs verl, garde-fou de
+budget, scripts Modal avec un faux module `modal`.
+
+Boucle :
 l'invariant `K=1, alpha=1` (fp32 et bf16, sorties tensor et tuple, chemins
 `ForCausalLM` et `ForConditionalGeneration`), la mise à jour amortie contre une
 implémentation de référence indépendante, alpha par itération, le nombre d'appels des
@@ -91,26 +103,43 @@ Sortie : tableau (perplexité, ratio vs baseline, RMS et amplitude de mise à jo
 dernière itération) + JSON complet. Le rapport inclut `parity_max_abs_diff` : écart max
 entre baseline et `K=1, alpha=1` sur le vrai modèle, attendu à 0 — à vérifier en premier.
 
+Le résultat va dans `logs/<date>_perplexity/`.
+
+## Benchmarks, vitesse et GRPO
+
+```bash
+python scripts/estimate_costs.py                          # campagne prévue et coûts, gratuit
+python scripts/run_benchmarks.py --help                   # GSM8K, MATH, HotpotQA (GPU local)
+python scripts/bench_speed.py --help                      # inférence et entraînement (GPU local)
+modal run scripts/modal_benchmarks.py::parity             # SGLang patché contre HF : à faire d'abord
+modal run scripts/modal_verl_grpo.py                      # GRPO, 2 steps
+```
+
+Chaque lancement Modal vérifie le budget (25 $ par défaut) et écrit dans `logs/<run>/`. Les
+commandes complètes sont dans [`docs/benchmarks_grpo.md`](docs/benchmarks_grpo.md).
+
 ## Limites
 
 * Aucun entraînement : on s'attend à une dégradation de perplexité ; le but est d'en mesurer
   l'ampleur selon fenêtre / K / alpha.
-* Pas de cache ni de génération incrémentale (refusés explicitement) : forward pleine
-  séquence seulement.
+* Sous HF, la boucle n'a pas de cache : chaque nouveau token recalcule toute la séquence.
+  Le cache n'existe que dans SGLang patché.
 * Le texte intégré est court : perplexité bruitée. Utiliser un vrai corpus pour conclure.
 * Le mécanisme dépend de la structure interne de transformers (boucle sur
   `text_model.layers`) ; il est protégé par des erreurs explicites et le contrôle de parité,
   mais n'a pas encore été vérifié sur le vrai modèle.
 * Texte seulement (pas d'entrées image/vidéo).
-* vLLM / SGLang ne supportent pas l'architecture modifiée.
+* Le patch vise SGLang v1.0.0 uniquement et n'a pas encore tourné sur GPU. vLLM n'est pas
+  supporté.
 
 ## Feuille de route
 
-1. **Phase 1 (en cours)** — grille sans entraînement, perplexité + diagnostics de norme,
-   puis benchmarks de log-vraisemblance sur les meilleures configurations.
-2. **Phase 2** — cache par (couche, itération) pour DeltaNet (états récurrent + conv) et
-   attention (KV), génération incrémentale validée contre le forward de la phase 1.
-3. **Phase 3** — continued pretraining du modèle bouclé avec réinjection de l'entrée
+1. **Phase 1** — code prêt. À lancer : parité K=1 sur le vrai modèle, grille de perplexité.
+2. **Phase 2** — cache par (couche, itération) : patch SGLang écrit. À lancer : parité contre
+   HF, vitesse, puis GSM8K / MATH / HotpotQA.
+3. **Phase 2 bis** — GRPO sur GSM8K : config et scripts écrits. À lancer : 2 steps, puis
+   pilote de 50 steps, K=2 contre modèle d'origine.
+4. **Phase 3** — continued pretraining du modèle bouclé avec réinjection de l'entrée
    (scalaire/porte appris, à la Huginn/Ouro), alpha appris, adaptateurs par itération.
 
 ## Structure
@@ -122,9 +151,22 @@ src/looped_qwen/
   looped.py      LoopedQwen : forward bouclé (proxies temporaires, mise à jour amortie, stats)
   eval.py        perplexité par blocs, parité, grille (partagé local / Modal)
   grid.py        construction de la grille + tableau (sans torch, utilisé côté client Modal)
+  benchmarks.py  prompts, extraction, scores, statistiques
+  generate.py    génération HF sans cache (boucle) et avec cache (baseline)
+  bench_plan.py, bench_runner.py   description, exécution et rapport d'un benchmark
+  sglang_backend.py, parity.py     moteur SGLang et contrôle contre HF
+  speed.py       protocole de vitesse
+  verl_plugin.py, verl_external.py boucle dans l'acteur verl
+  verl_run.py, grpo.py             commande, données, import des logs ; reward
+  unroll.py, tying.py              checkpoint déroulé (alpha = 1) et liaison des copies
+  costs.py, campaign.py, modal_common.py, versions.py   coûts, plan, image Modal, versions
+  logging_utils.py, figures.py     logs/<run>/ et graphiques
+configs/verl_grpo_gsm8k.yaml       GRPO (surcharge de la config verl)
+patches/                           patch SGLang v1.0.0
 scripts/
-  eval_perplexity.py   éval locale (argparse)
-  modal_eval.py        même éval sur Modal
-tests/                 faux modèle miniature + tests pytest (CPU)
-docs/design.md         justification, risques, plan
+  eval_perplexity.py, run_benchmarks.py, bench_speed.py        exécution locale
+  modal_eval.py, modal_benchmarks.py, modal_verl_grpo.py       exécution sur Modal
+  make_unrolled_checkpoint.py, estimate_costs.py               outils
+tests/                 faux modèles + tests pytest (CPU)
+docs/                  design, protocole et coûts, SGLang / verl
 ```

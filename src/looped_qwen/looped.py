@@ -35,7 +35,8 @@ from torch import nn
 from .config import LoopConfig
 from .hf_parts import ModelStructureError, TextModelParts, resolve_text_parts
 
-_CACHE_KWARGS = ("past_key_values", "past_key_value", "cache_params")
+# transformers 5.24 passes the cache to the layers as `cache` (formerly `past_key_values`).
+_CACHE_KWARGS = ("cache", "past_key_values", "past_key_value", "cache_params")
 
 
 @dataclass(frozen=True)
@@ -197,9 +198,11 @@ class LoopedQwen:
     reproduces the original forward exactly.
     """
 
-    def __init__(self, model: nn.Module, config: LoopConfig, collect_stats: bool = True) -> None:
+    def __init__(
+        self, model: nn.Module, config: LoopConfig, collect_stats: bool = True, require_lm_head: bool = True
+    ) -> None:
         self.model = model
-        self.parts: TextModelParts = resolve_text_parts(model)
+        self.parts: TextModelParts = resolve_text_parts(model, require_lm_head=require_lm_head)
         self.collect_stats = collect_stats
         self.config = self.validate_config(config)
         self.last_stats: list[IterationStats] = []

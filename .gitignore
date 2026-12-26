@@ -6,3 +6,7 @@ __pycache__/
 build/
 dist/
 results/
+
+# Clones de lecture (jamais versionnés), checkpoints et caches
+.vendor_src/
+checkpoints/

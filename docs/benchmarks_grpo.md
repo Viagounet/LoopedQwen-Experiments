@@ -1,0 +1,159 @@
+# Protocole : benchmarks, vitesse, GRPO
+
+État : le code est prêt et testé sur CPU avec de faux modèles. **Rien n'a encore tourné sur
+le vrai modèle ni sur GPU.** Les durées et les coûts ci-dessous sont des estimations.
+
+## 1. Configurations comparées
+
+| Nom | Modèle | Cache | Sert à |
+|---|---|---|---|
+| `baseline-cache` | d'origine | oui | référence usuelle (HF `generate` ou SGLang) |
+| `baseline-nocache` | d'origine | non (HF seulement) | référence de la boucle HF : même code, même padding |
+| `12-15:2:0.5` | couches 12-15, K=2, alpha=0,5 | HF non, SGLang oui | boucle |
+| `12-15:3:0.5` | couches 12-15, K=3, alpha=0,5 | HF non, SGLang oui | boucle |
+
+Sous HF, la boucle se compare à `baseline-nocache`. Sous SGLang, tout a un cache et la
+référence est `baseline-cache`. Comparer une boucle HF sans cache à une baseline avec cache
+mesurerait l'absence de cache, pas la boucle.
+
+## 2. Benchmarks
+
+| Benchmark | Dataset (Hub), split | n palier 1 | n palier 2 | Tokens max | Score |
+|---|---|---|---|---|---|
+| GSM8K | `openai/gsm8k`, test | 200 | 500 | 384 | nombre exact après le premier `####` |
+| MATH | `DigitalLearningGmbH/MATH-lighteval`, test | 100 | 500 | 384 | dernier `\boxed{}`, comparaison de chaînes normalisées |
+| HotpotQA | `hotpotqa/hotpot_qa`, distractor, validation | 100 | 500 | 64 | exact match et F1 |
+
+* Décodage glouton, 3 exemples few-shot (1 pour HotpotQA) écrits pour ce projet.
+* Mêmes questions pour toutes les configurations (échantillon tiré avec une graine fixe).
+* Intervalles à 95 % : Wilson pour l'accuracy, bootstrap pour le F1 et pour la **différence
+  appariée** avec la référence. C'est cette dernière qui dit si la boucle change quelque chose.
+* Une réponse sans marqueur compte comme fausse ; `format_rate` permet de distinguer « ne
+  sait plus répondre au format » de « se trompe ».
+* Précision attendue : à n=200 et 50 % d'accuracy, l'intervalle est d'environ ±7 points ; à
+  n=500, ±4,4. Le palier 1 ne détecte donc que de gros écarts.
+* Limite de MATH : `0.5` et `\frac{1}{2}` sont jugés différents. Le biais touche toutes les
+  configurations, mais les scores ne sont pas comparables aux chiffres publiés.
+
+### BrowseComp-Plus : non retenu pour l'instant
+
+Ce benchmark évalue un agent de recherche, pas seulement un modèle : il faut un index du
+corpus, une boucle d'appels d'outils, de longs contextes et un juge LLM. Trois raisons de le
+reporter :
+
+1. Un modèle *base* de 2B aura probablement un score proche de zéro, avec ou sans boucle :
+   aucune différence mesurable.
+2. L'index et le juge ajoutent un coût absent du budget.
+3. Le score dépendrait surtout du retriever et du prompt de l'agent.
+
+HotpotQA (distractor) couvre le raisonnement multi-documents, sans recherche. Si on y
+revient : d'abord la variante où les documents de preuve sont donnés dans le contexte, sur
+quelques dizaines de questions, après avoir vérifié la licence et la taille du corpus.
+
+## 3. Vitesse
+
+Code : `src/looped_qwen/speed.py`.
+
+* Prompts de tokens aléatoires de longueur exacte, sans préfixe commun ; fin de séquence
+  ignorée, donc exactement `new_tokens` tokens par requête (sinon la mesure est rejetée).
+* Un appel de chauffe, puis la médiane de 3 répétitions (min et max dans le tableau).
+* Prefill = appel à 1 token ; le reste d'un appel complet = décodage.
+* Grille : batch {1, 8, 32} × prompt {128, 512, 1024} × 4 configurations, 32 tokens générés.
+* Moteurs : HF avec et sans cache, SGLang, et un forward + backward d'entraînement (gradient
+  checkpointing actif, sans optimiseur).
+* Les cellules sans cache de plus de 150 000 positions par appel sont sautées et notées.
+* Mémoire de pointe mesurée sous HF seulement : SGLang réserve une part fixe du GPU.
+* Tous les gains sont des ratios mesurés dans la même cellule. Aucun n'est annoncé ici.
+
+Repère théorique : K=2 exécute 28 couches au lieu de 24 (×1,17) et K=3 en exécute 32 (×1,33).
+Un surcoût nettement supérieur sous SGLang signalerait un problème.
+
+**Step GRPO décomposé** : les timers de verl sont importés dans `metrics.jsonl`, avec une
+figure et un tableau par phase (rollout, anciens log-probs, update, synchronisation des
+poids). La reward par règle est calculée pendant le rollout : elle n'a pas de phase propre,
+mais son temps moyen est dans `timing_s/agent_loop/compute_score/mean`.
+
+## 4. GRPO
+
+`configs/verl_grpo_gsm8k.yaml` : 32 questions × 8 réponses par step, 384 tokens max, lr 1e-6,
+FSDP2 et SGLang sur le même GPU (A100 80 Go). Ces valeurs n'ont pas été réglées.
+
+* Reward : 1 si la réponse est exacte, + 0,1 pour exactement un `#### <nombre>`. Lister
+  plusieurs réponses rapporte 0.
+* Validation : 64 questions retirées du *train*. Le split test reste réservé aux benchmarks.
+* Comparaison : K=2 contre modèle d'origine, mêmes données, même graine ; seconde graine au
+  palier 2. **Avec une seule graine, un écart entre les deux courbes ne prouve rien.**
+* À surveiller dès le premier step : `training/rollout_probs_diff_mean` (écart entre les
+  probabilités SGLang et HF). S'il est nettement plus grand avec la boucle que sans, arrêter.
+
+## 5. Campagne et coûts
+
+Tableau produit par `python scripts/estimate_costs.py`. « Plafond » = prix si le run va
+jusqu'à son timeout ; c'est lui que le garde-fou compare au budget.
+
+| Palier | Run | GPU | Est. min | Est. $ | Timeout | Plafond $ |
+|---|---|---|---|---|---|---|
+| 1 | perplexity (parité K=1, grille) | L4 | 15 | 0,28 | 30 min | 0,56 |
+| 1 | parity (SGLang contre HF) | L4 | 15 | 0,28 | 30 min | 0,56 |
+| 1 | speed | L4 | 40 | 0,75 | 60 min | 1,12 |
+| 1 | bench-hf-check (GSM8K, n=16) | L4 | 29 | 0,54 | 45 min | 0,84 |
+| 1 | bench-sglang (n=200/100/100) | L4 | 16 | 0,30 | 60 min | 1,12 |
+| 1 | grpo-smoke (2 steps, K=2) | A100-80GB | 12 | 0,74 | 40 min | 2,39 |
+| 1 | grpo-pilot-k2 (50 steps) | A100-80GB | 71 | 4,26 | 120 min | 7,16 |
+| **1** | **cumul (limite 25 $)** | | | **7,15** | | **13,75** |
+| 2 | grpo-pilot-base (50 steps) | A100-80GB | 64 | 3,84 | 120 min | 7,16 |
+| 2 | bench-sglang-500 | L4 | 37 | 0,69 | 90 min | 1,68 |
+| 2 | bench-trained-k2 (n=500) | L4 | 15 | 0,28 | 45 min | 0,84 |
+| 2 | bench-trained-base (n=500) | L4 | 14 | 0,25 | 45 min | 0,84 |
+| 2 | grpo-k2-seed1 | A100-80GB | 71 | 4,26 | 120 min | 7,16 |
+| 2 | grpo-base-seed1 | A100-80GB | 64 | 3,84 | 120 min | 7,16 |
+| **2** | **cumul total (limite 50 $)** | | | **20,31** | | **38,58** |
+
+La marge restante (environ 11 $ sur chaque palier) sert aux échecs et aux relances.
+
+### Hypothèses
+
+* Prix Modal relevés le 2026-12-26 (`costs.py`), CPU et mémoire inclus.
+* **Supposés, non mesurés** : débit SGLang de 1 500 tokens/s sur L4 et 5 000 sur A100 ;
+  2·10¹³ et 10¹⁴ FLOP/s utiles ; 10 min de démarrage GRPO ; 15 s de synchronisation par step ;
+  250 tokens par réponse GRPO.
+* Construction de l'image et démarrage du conteneur non comptés. **Le tableau de bord Modal
+  fait foi.**
+* Après `speed` et `grpo-smoke`, corriger ces constantes et relancer `estimate_costs.py`
+  avant tout run long.
+
+### Garde-fou
+
+Chaque lancement refuse de partir si `dépensé + plafond > --budget-usd` (25 $ par défaut,
+50 $ au maximum). La dépense vient des `logs/*/cost.json` : ne pas les supprimer, et ne pas
+lancer deux runs depuis deux copies du dépôt. Un run en échec compte pour son plafond.
+
+### Commandes (aucune n'a été lancée)
+
+```bash
+python scripts/estimate_costs.py                       # gratuit
+modal run scripts/modal_eval.py --text-file corpus.txt
+modal run scripts/modal_benchmarks.py::parity          # bloquant pour toute la suite
+modal run scripts/modal_benchmarks.py::speed
+modal run scripts/modal_benchmarks.py::bench --name bench-hf-check --benchmarks gsm8k --n 16 \
+    --configs baseline-cache,baseline-nocache,12-15:2:0.5 --timeout-minutes 45
+modal run scripts/modal_benchmarks.py::bench --name bench-sglang --backend sglang --batch-size 64
+modal run scripts/modal_verl_grpo.py                   # 2 steps
+modal run scripts/modal_verl_grpo.py --name grpo-pilot-k2 --steps 50 --timeout-minutes 120 --save-model
+
+# Palier 2 : ajouter --budget-usd 50
+modal run scripts/modal_verl_grpo.py --name grpo-pilot-base --loop baseline --steps 50 \
+    --timeout-minutes 120 --save-model --budget-usd 50
+modal run scripts/modal_benchmarks.py::bench --name bench-trained-k2 --backend sglang --batch-size 64 \
+    --n 500 --configs 12-15:2:0.5 --model-id /runs/<run>/checkpoints/<checkpoint hf> \
+    --timeout-minutes 45 --budget-usd 50
+```
+
+Le chemin exact du checkpoint est à lire sur le volume `looped-qwen-runs`. Un checkpoint
+entraîné avec la boucle garde 24 couches : il doit être évalué **avec la même boucle**.
+
+## 6. Contenu de `logs/<run>/`
+
+`config.json`, `metrics.jsonl`, `generations.jsonl` (toutes les réponses), `figures/`,
+`cost.json`, `notes.md` (tableaux et exemples choisis par règle, pas à la main). Un run
+arrêté par la limite de temps garde ce qui est fait et le marque comme partiel.
