@@ -117,6 +117,7 @@ python scripts/run_benchmarks.py --help                   # GSM8K, MATH, HotpotQ
 python scripts/bench_speed.py --help                      # inférence et entraînement (GPU local)
 modal run scripts/modal_benchmarks.py::parity             # SGLang patché contre HF : à faire d'abord
 modal run scripts/modal_verl_grpo.py                      # GRPO, 2 steps
+python scripts/recover_run.py <run>                       # rapatrie un run du volume, même annulé
 ```
 
 Chaque lancement Modal vérifie le budget (25 $ par défaut) et écrit dans `logs/<run>/`. Les
@@ -165,12 +166,13 @@ src/looped_qwen/
   unroll.py, tying.py              checkpoint déroulé (alpha = 1) et liaison des copies
   costs.py, campaign.py, modal_common.py, versions.py   coûts, plan, image Modal, versions
   logging_utils.py, figures.py     logs/<run>/ et graphiques
+  volume_run.py, recover.py        logs sur le volume Modal pendant le run, et leur récupération
 configs/verl_grpo_gsm8k.yaml       GRPO (surcharge de la config verl)
 patches/                           patch SGLang v1.0.0
 scripts/
   eval_perplexity.py, run_benchmarks.py, bench_speed.py        exécution locale
   modal_eval.py, modal_benchmarks.py, modal_verl_grpo.py       exécution sur Modal
-  make_unrolled_checkpoint.py, estimate_costs.py               outils
+  make_unrolled_checkpoint.py, estimate_costs.py, recover_run.py   outils
 tests/                 faux modèles + tests pytest (CPU)
 docs/                  design, protocole et coûts, SGLang / verl
 ```

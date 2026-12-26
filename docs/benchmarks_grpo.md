@@ -178,7 +178,10 @@ Chaque lancement refuse de partir si `dépensé + plafond > --budget-usd` (25 $ 
 50 $ au maximum). La dépense vient des `logs/*/cost.json` : ne pas les supprimer, et ne pas
 lancer deux runs depuis deux copies du dépôt. Un run en échec compte pour son plafond.
 
-### Commandes (seule `parity` a été lancée, deux fois, sans succès)
+### Commandes
+
+`--detach` permet au run de survivre au client. Le pilote passe de 120 à 90 min de timeout
+(plafond 5,37 $ au lieu de 7,16 $) : d'après `grpo-smoke`, il devrait durer environ 55 min.
 
 ```bash
 python scripts/estimate_costs.py                       # gratuit
@@ -189,20 +192,50 @@ modal run scripts/modal_benchmarks.py::bench --name bench-hf-check --benchmarks 
     --configs baseline-cache,baseline-nocache,12-15:2:0.5 --timeout-minutes 45
 modal run scripts/modal_benchmarks.py::bench --name bench-sglang --backend sglang --batch-size 64
 modal run scripts/modal_verl_grpo.py                   # 2 steps
-modal run scripts/modal_verl_grpo.py --name grpo-pilot-k2 --steps 50 --timeout-minutes 120 --save-model
+modal run --detach scripts/modal_verl_grpo.py --name grpo-pilot-k2 --steps 50 --timeout-minutes 90 --save-model
 
 # Palier 2 : ajouter --budget-usd 50
-modal run scripts/modal_verl_grpo.py --name grpo-pilot-base --loop baseline --steps 50 \
-    --timeout-minutes 120 --save-model --budget-usd 50
-modal run scripts/modal_benchmarks.py::bench --name bench-trained-k2 --backend sglang --batch-size 64 \
-    --n 500 --configs 12-15:2:0.5 --model-id /runs/<run>/checkpoints/<checkpoint hf> \
+modal run --detach scripts/modal_verl_grpo.py --name grpo-pilot-base --loop baseline --steps 50 \
+    --timeout-minutes 90 --save-model --budget-usd 50
+modal run --detach scripts/modal_benchmarks.py::bench --name bench-trained-k2 --backend sglang --batch-size 64 \
+    --n 500 --configs 12-15:2:0.5 --model-id /runs/<run>/checkpoints/global_step_50/actor/huggingface \
     --timeout-minutes 45 --budget-usd 50
 ```
 
-Le chemin exact du checkpoint est à lire sur le volume `looped-qwen-runs`. Un checkpoint
-entraîné avec la boucle garde 24 couches : il doit être évalué **avec la même boucle**.
+`--save-model` garde les poids à mi-parcours et à la fin (`global_step_25` et `global_step_50`
+pour 50 steps). N'utiliser qu'un checkpoint qui contient le fichier `COMPLETE`, écrit en
+dernier. Ces poids servent à évaluer, pas à reprendre l'entraînement : l'état de l'optimiseur
+n'est pas sauvegardé. Un checkpoint entraîné avec la boucle garde 24 couches : il doit être
+évalué **avec la même boucle**.
 
-## 6. Contenu de `logs/<run>/`
+## 6. Suivre ou récupérer un run
+
+Le volume `looped-qwen-runs` contient un dossier du même nom que `logs/<run>/`, à jour pendant
+le run : à chaque step pour GRPO, au plus toutes les 30 s pour les autres tant que des mesures
+arrivent. Ces commandes ne lancent aucun conteneur :
+
+```bash
+python scripts/recover_run.py --list
+python scripts/recover_run.py <run>                                # pendant ou après, répétable
+python scripts/recover_run.py <run> --checkpoints                  # poids inclus, plusieurs Go
+python scripts/recover_run.py <run du volume> --into <run local>   # runs antérieurs au correctif
+```
+
+Le script importe les métriques verl qui ne l'étaient pas et trace les figures manquantes. Des
+notes locales qui diffèrent sont gardées : celles du volume vont alors dans `notes.remote.md`.
+
+| `status` dans `cost.json` | Sens | Coût compté |
+|---|---|---|
+| `finished`, `failed…`, `stopped at the time limit` | fin normale, erreur, limite de temps | réel |
+| `cancelled` | signal reçu ; `last_step` et `last_metrics` donnent l'état | réel |
+| `running at its last commit` | encore en cours, **ou** tué sans signal : voir `updated_at` | plafond |
+| `client lost: …` | le client est parti ; le run continue peut-être | plafond |
+
+Après une préemption, Modal relance le run depuis le début dans `<run>-2` ; le script rapatrie
+les deux. Chaque tentative a son propre timeout, donc le pire cas est le double du plafond
+annoncé, que le garde-fou ne compte qu'une fois.
+
+## 7. Contenu de `logs/<run>/`
 
 `config.json`, `metrics.jsonl`, `generations.jsonl` (toutes les réponses), `figures/`,
 `cost.json`, `notes.md` (tableaux et exemples choisis par règle, pas à la main). Un run

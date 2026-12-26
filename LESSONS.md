@@ -24,10 +24,13 @@ dans [`docs/journal.md`](docs/journal.md).
   MATH n=100 : 36 → 33 → 30 %. HotpotQA n=100 : EM 45 → 38 → 37 %,
   F1 0,62 → 0,53 → 0,48. IC larges, K=2 reste dans le bruit sur
   GSM8K/MATH, K=3 et HotpotQA dégradent nettement.
-- GRPO : verl + SGLang patché, pas encore lancé.
-- Budget Modal : 50 $ max, 25 $ de crédits disponibles au départ ;
-  dépensé au 2026-12-26 au soir ≈ 1,6 $ (échecs inclus, plafond compté
-  par le garde-fou ; le tableau de bord Modal fait foi).
+- GRPO (verl + SGLang patché) : 2 steps réussis
+  (`logs/2026-12-26_220400_grpo-smoke/`, 0,48 $, 56 s par step après le
+  premier). Pilote de 50 steps annulé à ~39 min, sans résultat ; correctif
+  écrit, relance à faire.
+- Budget Modal : 50 $ max, 25 $ de crédits disponibles au départ ; le
+  garde-fou compte 9,92 $ au 2026-12-26 au soir, dont 7,16 $ de plafond pour
+  le pilote annulé (≈ 2,33 $ réels estimés ; le tableau de bord Modal fait foi).
 
 ## Leçons
 
@@ -61,8 +64,20 @@ dans [`docs/journal.md`](docs/journal.md).
   `retries=0` ; garde-fou applicatif : un redémarrage autorisé
   (préemption = routine), refus au troisième container.
 - **Client Modal derrière un proxy** : installer `modal[api-proxy-support]`,
-  sinon « Could not connect to the Modal server ». Lancer en `--detach`
-  pour survivre aux redémarrages du client.
+  sinon « Could not connect to the Modal server ».
+- **`--detach` ne suffit pas à survivre au client** : le pilote GRPO a été
+  annulé à ~39 min. Cause probable : `.remote()` est un appel synchrone lié
+  au client. Il faut `--detach` **et** `.spawn()` (`modal_common.spawn_and_wait`).
+- **Ne jamais attendre la fin d'un run pour sauver ses métriques.** Le pilote
+  a tout perdu : import et `commit()` en fin de run seulement. Désormais
+  chaque step est écrit et commité sur le volume, qui fait référence ; la
+  valeur de retour n'est qu'un confort.
+- **Pas de fichier gardé ouvert sur un volume Modal** : un commit recharge le
+  volume, ce qui échoue si un fichier est ouvert. verl écrit donc sur le
+  disque du conteneur, et `VerlMirror` recopie.
+- **Un run perdu se récupère sans GPU** : `python scripts/recover_run.py --list`,
+  puis `python scripts/recover_run.py <run>`, pendant ou après le run
+  (procédure : [`docs/benchmarks_grpo.md`](docs/benchmarks_grpo.md), § 6).
 - SGLang et verl exigent des versions de transformers différentes :
   benchmarks et GRPO partagent l'environnement verrouillé de verl.
 
@@ -81,7 +96,7 @@ dans [`docs/journal.md`](docs/journal.md).
 
 - Tout run écrit `logs/<date>_<nom>/` : config, métriques, générations,
   figures matplotlib, coût réel, notes. Les échecs sont loggés aussi.
-- Validation incrémentale avant dépense : tests CPU (181 verts) →
+- Validation incrémentale avant dépense : tests CPU →
   parité réduite → parité → vitesse → benchmarks → GRPO 2 steps → pilote.
 - Chaque lancement Modal est refusé si son plafond dépasse le budget
   restant ; les coûts réels sont très inférieurs aux plafonds

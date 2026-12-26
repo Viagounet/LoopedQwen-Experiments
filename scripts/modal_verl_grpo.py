@@ -1,11 +1,15 @@
-"""GRPO on GSM8K with verl + the patched SGLang, on one Modal GPU.
+r"""GRPO on GSM8K with verl + the patched SGLang, on one Modal GPU.
 
 Nothing runs until you invoke it. Run the parity check of scripts/modal_benchmarks.py
 first: with a wrong rollout, GRPO still runs and silently trains on the wrong policy.
 
     modal run scripts/modal_verl_grpo.py                                   # 2 steps, looped
-    modal run scripts/modal_verl_grpo.py --steps 50 --timeout-minutes 120 --name grpo-pilot-k2
-    modal run scripts/modal_verl_grpo.py --loop baseline --steps 50 --timeout-minutes 120 --name grpo-pilot-base
+    modal run --detach scripts/modal_verl_grpo.py --steps 50 --timeout-minutes 90 --save-model --name grpo-pilot-k2
+    modal run --detach scripts/modal_verl_grpo.py --loop baseline --steps 50 --timeout-minutes 90 --save-model \
+        --name grpo-pilot-base
+
+Metrics, samples and console reach the volume at every step, the weights at mid-run and at
+the end (``--save-model``). If the client is lost: ``python scripts/recover_run.py <run>``.
 
 The image follows verl's own lock file at the commit pinned in looped_qwen/versions.py.
 """
@@ -24,7 +28,7 @@ if (REPO_ROOT / "src").is_dir():
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from looped_qwen import versions  # noqa: E402
-from looped_qwen.modal_common import VERL_DIR, claim_attempt, launch, looped_image  # noqa: E402
+from looped_qwen.modal_common import VERL_DIR, claim_attempt, launch, looped_image, spawn_and_wait  # noqa: E402
 
 CACHE_DIR = "/cache"
 RUNS_DIR = "/runs"
@@ -47,20 +51,46 @@ app = modal.App("looped-qwen-grpo", image=image)
     gpu="A100-80GB", cpu=CPU_CORES, memory=int(MEMORY_GIB * 1024), timeout=40 * 60, retries=0, max_containers=1,
     volumes={CACHE_DIR: hf_cache, RUNS_DIR: runs},
 )
-def run_grpo(name: str, settings: dict, max_seconds: float, token: str) -> dict:
-    """Run verl in a subprocess, then import its logs, even if it failed or was stopped."""
+def run_grpo(run: dict, settings: dict, max_seconds: float, token: str) -> dict:
+    """Run verl in a subprocess; its logs reach the volume at every step, whatever happens next."""
+    claim_attempt(attempts, token)
+    from looped_qwen.volume_run import VolumeRun
+
+    with VolumeRun(run, RUNS_DIR, settings, runs.commit) as volume_run:
+        _train(volume_run, settings, max_seconds)
+    # Checkpoints stay on the volume.
+    return volume_run.packed(exclude=("checkpoints",))
+
+
+def _stop(process, seconds: float) -> None:
+    """Terminate verl and its process group, then kill what is left."""
+    import os
+    import signal
+    import subprocess
+
+    if process.poll() is not None:
+        return
+    os.killpg(process.pid, signal.SIGTERM)
+    try:
+        process.wait(seconds)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+
+
+def _train(volume_run, settings: dict, max_seconds: float) -> None:
     import json
     import os
     import subprocess
+    import tempfile
 
-    from looped_qwen.logging_utils import RunLogger, pack_run_dir
     from looped_qwen.verl_plugin import loop_from_json
-    from looped_qwen.verl_run import build_command, import_verl_logs
+    from looped_qwen.verl_run import VerlMirror, build_command, import_verl_logs
 
-    claim_attempt(attempts, token)
-    start = time.monotonic()
-    logger = RunLogger(name, RUNS_DIR, config=settings)
-    work = logger.dir / "verl"
+    logger = volume_run.logger
+    # verl keeps its files open, which blocks the volume: it writes here, VerlMirror copies.
+    scratch = Path(tempfile.mkdtemp(prefix="verl-"))
+    work = scratch / "verl"
     work.mkdir()
     loop = loop_from_json(settings["loop"]) if settings["loop"] else None
 
@@ -81,39 +111,56 @@ def run_grpo(name: str, settings: dict, max_seconds: float, token: str) -> dict:
     hf_cache.commit()
 
     command, env = build_command(
-        loop, CONFIG_DIR, logger.dir, train_file, val_file, settings["steps"], model_path,
+        loop, CONFIG_DIR, scratch, train_file, val_file, settings["steps"], model_path,
         save_model=settings["save_model"], seed=settings["seed"], overrides=settings["overrides"], python=sys.executable,
     )
     logger.write_config({**settings, "command": command, "environment": env})
+    mirror = VerlMirror(logger, work, scratch / "checkpoints")
     status = "finished"
     with (work / "console.log").open("w", encoding="utf-8") as console:
         process = subprocess.Popen(
             command, env={**base_env, **env}, cwd=VERL_DIR, stdout=console, stderr=subprocess.STDOUT,
             start_new_session=True,
         )
+    try:
         while process.poll() is None:
-            if time.monotonic() - start > max_seconds:
+            if volume_run.seconds > max_seconds:
                 status = "stopped at the time limit"
-                process.terminate()
-                try:
-                    process.wait(60)
-                except subprocess.TimeoutExpired:
-                    process.kill()
+                _stop(process, 60)
                 break
-            time.sleep(10)
+            try:
+                changed = mirror.sync()
+            except Exception as exc:  # logging must not end the training; the next pass resumes
+                print(f"warning: logs not copied: {type(exc).__name__}: {exc}", flush=True)
+                changed = False
+            if changed:
+                volume_run.commit()
+            else:
+                volume_run.progress()
+            time.sleep(5)
+    except BaseException:
+        # Cancelled, with a short grace period: logs first, then a finished checkpoint if any.
+        # A new mirror, because the signal may have interrupted the other one half-way.
+        mirror = VerlMirror(logger, work, scratch / "checkpoints")
+        mirror.sync_logs(final=True)
+        volume_run.commit()
+        _stop(process, 5)
+        mirror.sync_checkpoints(final=True)
+        raise
+    finally:
+        _stop(process, 5)
     if status == "finished" and process.returncode:
         status = f"failed with exit code {process.returncode}"
+    volume_run.status = status
     logger.note(f"verl {status}. Full output: `verl/console.log`.")
     print((work / "console.log").read_text(encoding="utf-8", errors="replace")[-4000:])
 
     try:
+        mirror.sync(final=True)
+        volume_run.commit()
         import_verl_logs(logger, work)
-    except Exception as exc:  # the raw verl files are still returned
+    except Exception as exc:  # what was copied stays in the run directory
         logger.note(f"**Log import failed:** `{type(exc).__name__}: {exc}`. Raw files are in `verl/`.")
-    runs.commit()
-    # Samples are already in generations.jsonl; checkpoints stay on the volume.
-    files = pack_run_dir(logger.dir, exclude=("checkpoints", "verl/rollouts", "verl/validation"))
-    return {"files": files, "seconds": time.monotonic() - start, "status": status}
 
 
 @app.local_entrypoint()
@@ -141,5 +188,5 @@ def main(
     fn = run_grpo.with_options(gpu=gpu, timeout=timeout_minutes * 60)
     # Leave time to import the logs and draw the figures before the hard timeout.
     max_seconds = timeout_minutes * 60 - 240.0
-    launch(lambda: fn.remote(name, settings, max_seconds, uuid.uuid4().hex), name, settings, gpu,
+    launch(lambda run: spawn_and_wait(fn, run, settings, max_seconds, uuid.uuid4().hex), name, settings, gpu,
            grpo_run_seconds(gpu, steps, extra), timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)

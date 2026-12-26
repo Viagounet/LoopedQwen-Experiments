@@ -23,13 +23,14 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))  # so add_local_python_source can find looped_qwen
 
 from looped_qwen import versions  # noqa: E402
-from looped_qwen.modal_common import claim_attempt, launch  # noqa: E402
+from looped_qwen.modal_common import claim_attempt, launch, spawn_and_wait  # noqa: E402
 
 CPU_CORES, MEMORY_GIB = 4.0, 16.0
 APP_NAME = "looped-qwen-eval"
 ALLOWED_GPUS = ("L4", "A10G")
 DEFAULT_TIMEOUT_MIN = 30
 CACHE_DIR = "/cache"
+RUNS_DIR = "/runs"
 
 image = (
     modal.Image.debian_slim(python_version=versions.PYTHON)
@@ -38,15 +39,17 @@ image = (
     .add_local_python_source("looped_qwen")  # reuse the package code as-is
 )
 hf_cache = modal.Volume.from_name("looped-qwen-hf-cache", create_if_missing=True)
+runs = modal.Volume.from_name("looped-qwen-runs", create_if_missing=True)
 attempts = modal.Dict.from_name("looped-qwen-attempts", create_if_missing=True)
 app = modal.App(APP_NAME, image=image)
 
 
 @app.function(
     gpu="L4", cpu=CPU_CORES, memory=int(MEMORY_GIB * 1024), timeout=DEFAULT_TIMEOUT_MIN * 60, retries=0,
-    max_containers=1, volumes={CACHE_DIR: hf_cache},
+    max_containers=1, volumes={CACHE_DIR: hf_cache, RUNS_DIR: runs},
 )
 def run_eval(
+    run: dict,
     model_id: str,
     text: str | None,
     windows: list[str],
@@ -56,32 +59,31 @@ def run_eval(
     max_chunks: int | None,
     token: str,
 ) -> dict:
-    """Load the model on the GPU and run baseline + grid; returns the packed report."""
+    """Load the model on the GPU and run baseline + grid; each row is logged on the volume."""
     claim_attempt(attempts, token)
-    import time
-
     import torch
 
     from looped_qwen.eval import DEFAULT_TEXT, load_model_and_tokenizer, run_grid
     from looped_qwen.grid import format_table
+    from looped_qwen.volume_run import VolumeRun
 
-    start = time.monotonic()
-    model, tokenizer = load_model_and_tokenizer(model_id, "bfloat16", "cuda")
-    hf_cache.commit()  # persist downloaded weights for the next run
-    report = run_grid(
-        model, tokenizer, text or DEFAULT_TEXT, windows, iterations, alphas,
-        max_length=max_length, max_chunks=max_chunks,
-    )
-    report["model_id"] = model_id
-    report["gpu"] = torch.cuda.get_device_name(0)
-    report["peak_memory_gb"] = torch.cuda.max_memory_allocated() / 1e9
-    rows = [report["baseline"], *report["results"]]
-    files = {
-        "perplexity.json": json.dumps(report, indent=2),
-        "metrics.jsonl": "".join(json.dumps({"kind": "perplexity", **row}) + "\n" for row in rows),
-        "notes.md": f"# perplexity\n\n```\n{format_table(report)}\n```\n",
-    }
-    return {"files": {k: v.encode("utf-8") for k, v in files.items()}, "seconds": time.monotonic() - start}
+    settings = {"model_id": model_id, "windows": windows, "iterations": iterations, "alphas": alphas,
+                "max_length": max_length, "max_chunks": max_chunks}
+    with VolumeRun(run, RUNS_DIR, settings, runs.commit) as volume_run:
+        logger = volume_run.logger
+        model, tokenizer = load_model_and_tokenizer(model_id, "bfloat16", "cuda")
+        hf_cache.commit()  # persist downloaded weights for the next run
+        report = run_grid(
+            model, tokenizer, text or DEFAULT_TEXT, windows, iterations, alphas,
+            max_length=max_length, max_chunks=max_chunks,
+            on_result=lambda row: logger.log_metrics({"kind": "perplexity", **row}),
+        )
+        report["model_id"] = model_id
+        report["gpu"] = torch.cuda.get_device_name(0)
+        report["peak_memory_gb"] = torch.cuda.max_memory_allocated() / 1e9
+        (logger.dir / "perplexity.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        logger.note(f"```\n{format_table(report)}\n```")
+    return volume_run.packed()
 
 
 def _csv(value: str, cast: type) -> list:
@@ -118,7 +120,9 @@ def main(
         "max_length": max_length, "max_chunks": max_chunks,
     }
     logger = launch(
-        lambda: fn.remote(model_id, text, win, its, als, max_length, max_chunks or None, uuid.uuid4().hex),
+        lambda run: spawn_and_wait(
+            fn, run, model_id, text, win, its, als, max_length, max_chunks or None, uuid.uuid4().hex
+        ),
         name, settings, gpu, 15 * 60, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd,
     )
     print((logger.dir / "notes.md").read_text(encoding="utf-8"))

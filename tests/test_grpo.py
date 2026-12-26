@@ -78,7 +78,17 @@ def test_actor_and_rollout_get_the_same_loop(tmp_path) -> None:
     assert (text["loop_start"], text["loop_end"], text["loop_alphas"]) == (12, 16, list(actor.alphas))
     assert arguments["actor_rollout_ref.model.external_lib"] == "looped_qwen.verl_external"
     assert Path(arguments["reward.custom_reward_function.path"].strip("'")).is_file()
-    assert arguments["trainer.save_freq"] == "2"
+    assert arguments["trainer.save_freq"] == "1"
+
+
+@pytest.mark.parametrize("steps, saved", [(50, [25, 50]), (49, [25, 49]), (3, [2, 3]), (1, [1])])
+def test_weights_are_saved_at_mid_run_and_at_the_end(tmp_path, steps, saved) -> None:
+    command, _ = build_command(None, "configs", tmp_path, "t", "v", steps, save_model=True)
+    frequency = int(next(a for a in command if a.startswith("trainer.save_freq=")).split("=")[1])
+    # The condition of verl's training loop (trainer/ppo/v1/trainer_base.py).
+    assert [s for s in range(1, steps + 1) if s == steps or s % frequency == 0] == saved
+    command, _ = build_command(None, "configs", tmp_path, "t", "v", steps)
+    assert not any("save_freq" in a for a in command)
 
 
 def test_baseline_command_has_no_trace_of_the_loop(tmp_path) -> None:

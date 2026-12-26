@@ -1,0 +1,11 @@
+{
+  "where": "modal",
+  "gpu": "A100-80GB",
+  "cpu_cores": 8.0,
+  "memory_gib": 64.0,
+  "expected_usd": 4.2584763108266666,
+  "ceiling_usd": 7.155936,
+  "timeout_s": 7200,
+  "status": "launched",
+  "actual_usd": null
+}

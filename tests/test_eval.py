@@ -37,10 +37,12 @@ def test_build_grid_size() -> None:
 def test_run_grid_on_fake_model() -> None:
     torch.manual_seed(0)
     model = FakeForCausalLM(num_layers=12)
+    rows = []
     report = run_grid(
         model, CharTokenizer(), DEFAULT_TEXT, windows=["0-3", "4-7"], iterations=[1, 2],
-        alphas=[0.5, 1.0], max_length=16, max_chunks=3,
+        alphas=[0.5, 1.0], max_length=16, max_chunks=3, on_result=rows.append,
     )
+    assert rows == [report["baseline"], *report["results"]]
     assert report["num_chunks"] == 3
     assert all(v == 0.0 for v in report["parity_max_abs_diff"].values())
     assert len(report["results"]) == 8

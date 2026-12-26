@@ -1,18 +1,20 @@
 """Run directories: ``logs/<date>_<name>/`` with config, metrics, generations, cost, notes.
 
-Torch-free, so the Modal client can use it. Every write is flushed immediately: a run
-killed by its timeout keeps everything logged so far.
+Torch-free, so the Modal client can use it. Every write is synced and its file closed at
+once: a run killed by its timeout keeps everything logged so far. On a Modal volume, the
+writes must also be committed (``volume_run.VolumeRun``).
 """
 
 from __future__ import annotations
 
 import json
 import math
+import os
 import re
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping, Optional, Sequence, Union
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 PathLike = Union[str, Path]
 
@@ -41,8 +43,21 @@ def _slug(name: str) -> str:
     return slug
 
 
+def append_bytes(path: PathLike, data: bytes) -> None:
+    """Append, sync to disk and close, so that nothing waits in a buffer."""
+    with Path(path).open("ab", buffering=0) as handle:
+        view = memoryview(data)
+        while view:
+            view = view[handle.write(view):]
+        os.fsync(handle.fileno())
+
+
 class RunLogger:
-    """Owns one run directory; never reuses an existing one."""
+    """Owns one run directory; never reuses an existing one.
+
+    ``dir_name`` fixes the directory name (the remote side of a run takes the client's).
+    ``on_write`` is called after each appended record; ``last_metrics`` is the latest one.
+    """
 
     def __init__(
         self,
@@ -50,9 +65,12 @@ class RunLogger:
         root: PathLike = "logs",
         config: Optional[Mapping[str, Any]] = None,
         timestamp: Optional[datetime] = None,
+        dir_name: Optional[str] = None,
     ) -> None:
+        self.on_write: Callable[[], None] = lambda: None
+        self.last_metrics: Optional[dict[str, Any]] = None
         stamp = (timestamp or datetime.now()).strftime("%Y-%m-%d_%H%M%S")
-        base = f"{stamp}_{_slug(name)}"
+        base = f"{stamp}_{_slug(name)}" if dir_name is None else _slug(dir_name)
         root = Path(root)
         root.mkdir(parents=True, exist_ok=True)
         attempt = 1
@@ -71,14 +89,26 @@ class RunLogger:
         self.write_cost({"status": "not_recorded"})
         (self.dir / "notes.md").write_text(f"# {name}\n", encoding="utf-8")
 
+    @classmethod
+    def open(cls, run_dir: PathLike) -> "RunLogger":
+        """Continue an existing run directory, e.g. one downloaded from the volume."""
+        logger = cls.__new__(cls)
+        logger.on_write, logger.last_metrics = lambda: None, None
+        logger.dir = Path(run_dir)
+        logger.figures_dir = logger.dir / "figures"
+        logger.figures_dir.mkdir(exist_ok=True)
+        return logger
+
     def _write_json(self, filename: str, data: Any) -> None:
         text = json.dumps(to_jsonable(data), indent=2, ensure_ascii=False, allow_nan=False)
-        (self.dir / filename).write_text(text + "\n", encoding="utf-8")
+        temporary = self.dir / f".{filename}.tmp"  # a reader never sees half a file
+        temporary.write_text(text + "\n", encoding="utf-8")
+        os.replace(temporary, self.dir / filename)
 
-    def _append_jsonl(self, filename: str, record: Mapping[str, Any]) -> None:
-        line = json.dumps(to_jsonable(record), ensure_ascii=False, allow_nan=False)
-        with (self.dir / filename).open("a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+    def _append_jsonl(self, filename: str, records: Iterable[Mapping[str, Any]]) -> None:
+        lines = [json.dumps(to_jsonable(r), ensure_ascii=False, allow_nan=False) + "\n" for r in records]
+        append_bytes(self.dir / filename, "".join(lines).encode("utf-8"))
+        self.on_write()
 
     def write_config(self, config: Mapping[str, Any]) -> None:
         self._write_json("config.json", config)
@@ -88,22 +118,29 @@ class RunLogger:
 
     def log_metrics(self, metrics: Mapping[str, Any], step: Optional[int] = None) -> None:
         record = dict(metrics) if step is None else {"step": step, **metrics}
-        self._append_jsonl("metrics.jsonl", record)
+        self.last_metrics = record
+        self._append_jsonl("metrics.jsonl", [record])
 
     def log_generation(self, record: Mapping[str, Any]) -> None:
-        self._append_jsonl("generations.jsonl", record)
+        self.log_generations([record])
+
+    def log_generations(self, records: Iterable[Mapping[str, Any]]) -> None:
+        """Several samples in one write."""
+        self._append_jsonl("generations.jsonl", records)
 
     def note(self, markdown: str) -> None:
-        with (self.dir / "notes.md").open("a", encoding="utf-8") as handle:
-            handle.write("\n" + markdown.rstrip() + "\n")
+        append_bytes(self.dir / "notes.md", ("\n" + markdown.rstrip() + "\n").encode("utf-8"))
 
     def figure_path(self, name: str) -> Path:
         return self.figures_dir / (name if name.endswith(".png") else f"{name}.png")
 
 
-def read_jsonl(path: PathLike) -> list[dict[str, Any]]:
-    with Path(path).open(encoding="utf-8") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
+def read_jsonl(path: PathLike, partial: bool = False) -> list[dict[str, Any]]:
+    """``partial`` drops an unterminated last line, left by a writer that was killed."""
+    data = Path(path).read_bytes()
+    if partial:
+        data = data[: data.rfind(b"\n") + 1]
+    return [json.loads(line) for line in data.split(b"\n") if line.strip()]
 
 
 def pack_run_dir(run_dir: PathLike, exclude: Sequence[str] = ()) -> dict[str, bytes]:

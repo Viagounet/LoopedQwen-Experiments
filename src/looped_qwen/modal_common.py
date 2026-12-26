@@ -70,8 +70,20 @@ def claim_attempt(attempts: Any, token: str) -> None:
     )
 
 
+def spawn_and_wait(function: Any, run: Mapping[str, Any], *args: Any) -> Mapping[str, Any]:
+    """``function.remote(run, *args)``, but the call does not belong to this client.
+
+    ``.remote()`` is a synchronous call tied to the caller. A spawned one goes on without its
+    client, provided the app does too: ``modal run --detach``.
+    """
+    call = function.spawn(run, *args)
+    print(f"run {run['name']}, call {getattr(call, 'object_id', '?')}\n"
+          f"if this client dies: python scripts/recover_run.py {run['name']}", flush=True)
+    return call.get()
+
+
 def launch(
-    call: Callable[[], Mapping[str, Any]],
+    call: Callable[[Mapping[str, Any]], Mapping[str, Any]],
     name: str,
     config: Mapping[str, Any],
     gpu: str,
@@ -84,8 +96,10 @@ def launch(
 ) -> RunLogger:
     """Check the budget, record the ceiling, run ``call`` and merge the files it returns.
 
-    ``call`` returns ``{"files": packed run, "seconds": container time}``. The run directory
-    exists before the launch: if the call dies, its ceiling still counts as spent.
+    ``call`` receives the run (directory name, resources, ceiling), for ``VolumeRun`` to use
+    the same name on the volume, and returns ``{"files": packed run, "seconds": container time,
+    "status": ...}``. The local directory exists before the launch: if the call dies, its
+    ceiling still counts as spent.
     """
     if not 1 <= timeout_minutes <= 240:
         raise SystemExit("--timeout-minutes must be in [1, 240]")
@@ -106,14 +120,18 @@ def launch(
     logger.write_cost({**record, "status": "launched", "actual_usd": None})
     start = time.monotonic()
     try:
-        result = call()
+        result = call({"name": logger.dir.name, **record})
     except BaseException as exc:
-        logger.write_cost({**record, "status": f"failed: {type(exc).__name__}", "actual_usd": None})
-        logger.note(f"**Remote call failed:** `{type(exc).__name__}: {exc}`. Partial logs may be on the Modal volume.")
+        # Ctrl-C or a lost connection says nothing about the container, which may still run.
+        lost = not isinstance(exc, Exception) or "Connection" in type(exc).__name__
+        status = "client lost" if lost else "failed"
+        logger.write_cost({**record, "status": f"{status}: {type(exc).__name__}", "actual_usd": None})
+        logger.note(f"**Remote call: {status}**, `{type(exc).__name__}: {exc}`. What the run wrote is on the "
+                    f"volume: `python scripts/recover_run.py {logger.dir.name}`.")
         raise
     merge_run_dir(result["files"], logger.dir, keep=("config.json", "cost.json"))
     logger.write_cost({
-        **record, "status": "finished", "container_seconds": result["seconds"],
+        **record, "status": result.get("status", "finished"), "container_seconds": result["seconds"],
         "client_seconds": time.monotonic() - start,
         "actual_usd": container_usd(gpu, result["seconds"], cpu_cores, memory_gib),
         "note": "computed from the time inside the function; image build and container start are "

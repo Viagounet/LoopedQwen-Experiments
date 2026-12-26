@@ -49,3 +49,26 @@ le détail chiffré dans `logs/<run>/`.
   0,17 $) : loop training-free dégrade les scores. GSM8K 67,5 → 65,5 (K=2)
   → 59,5 % (K=3) ; MATH 36 → 33 → 30 % ; HotpotQA EM 45 → 38 → 37 %,
   F1 0,62 → 0,53 → 0,48. Documentation mise à jour et poussée.
+- **22 h 04** — **GRPO 2 steps réussi** (`logs/2026-12-26_220400_grpo-smoke/`,
+  0,48 $, 8 min) : 164 s pour le premier step, 56 s pour le second.
+- **22 h 12** — **Pilote GRPO 50 steps : échec**
+  (`logs/2026-12-26_221225_grpo-pilot-k2/`). Annulé à ~39 min sur une
+  déconnexion du client, malgré `--detach`. Aucune métrique locale ;
+  sur le volume, `metrics.jsonl` et `console.log` vides ou non récupérés.
+  Coût ≈ 2,33 $ au tarif du conteneur, compté 7,16 $ (plafond) par le garde-fou.
+  - *Annulation, cause probable* : `.remote()` est un appel synchrone,
+    lié au client ; `--detach` garde l'app en vie, pas forcément cet appel.
+    Déduit du code du client Modal, non reproduit.
+  - *Perte des métriques, cause établie dans le code* : import des logs verl
+    et `volume.commit()` seulement en fin de run, transfert au client par la
+    valeur de retour. Aggravant : verl gardait ses fichiers ouverts sur le
+    volume, or un commit recharge le volume, ce qui échoue dans ce cas.
+  - *Poids perdus aussi* : sauvegarde au seul step 50.
+- **Nuit** — **Correctif** (aucun run lancé) : verl écrit sur le disque du
+  conteneur, `VerlMirror` recopie chaque step sur le volume (append, fsync,
+  fermeture, commit) ; `VolumeRun` tient `cost.json` à jour et y inscrit
+  `cancelled` et les dernières métriques dès le signal ; checkpoints aux steps
+  25 et 50 ; `.spawn()` au lieu de `.remote()` ; `scripts/recover_run.py`.
+  Benchmarks, parité, vitesse et perplexité passent par le même mécanisme.
+  Tests CPU seulement : le comportement réel sur Modal reste à confirmer
+  pendant les premiers steps de la relance.

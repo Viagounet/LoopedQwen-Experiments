@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import signal
 import subprocess
 import sys
 import time
@@ -15,6 +16,7 @@ import pytest
 from looped_qwen import costs, versions
 from looped_qwen.campaign import BENCH, campaign, describe_campaign
 from looped_qwen.modal_common import claim_attempt, launch
+from looped_qwen.volume_run import Cancelled
 from test_grpo import write_verl_logs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,28 +45,43 @@ def _launch(root, call, **options):
 
 
 def test_launch_records_actual_cost(tmp_path) -> None:
-    logger = _launch(tmp_path, lambda: {"files": {"metrics.jsonl": b"{}\n", "config.json": b"{}"}, "seconds": 100.0})
+    runs = []
+
+    def call(run):
+        runs.append(run)
+        return {"files": {"metrics.jsonl": b"{}\n", "config.json": b"{}"}, "seconds": 100.0}
+
+    logger = _launch(tmp_path, call)
     cost = json.loads((logger.dir / "cost.json").read_text())
+    assert runs[0]["name"] == logger.dir.name and runs[0]["ceiling_usd"] == cost["ceiling_usd"]
     assert cost["status"] == "finished" and cost["actual_usd"] == pytest.approx(costs.container_usd("L4", 100.0))
     assert json.loads((logger.dir / "config.json").read_text()) == {"a": 1}
     assert costs.spent_usd(tmp_path) == pytest.approx(cost["actual_usd"])
 
 
-def test_a_failed_launch_counts_its_ceiling(tmp_path) -> None:
-    def fail():
-        raise TimeoutError("late")
+@pytest.mark.parametrize(
+    "error, status",
+    [(TimeoutError, "failed: TimeoutError"), (KeyboardInterrupt, "client lost: KeyboardInterrupt"),
+     (ConnectionError, "client lost: ConnectionError")],
+)
+def test_a_failed_launch_counts_its_ceiling(tmp_path, error, status) -> None:
+    def fail(run):
+        raise error("late")
 
-    with pytest.raises(TimeoutError):
+    with pytest.raises(error):
         _launch(tmp_path, fail)
     assert costs.spent_usd(tmp_path) == pytest.approx(costs.container_usd("L4", 1800))
+    (run,) = tmp_path.iterdir()
+    assert json.loads((run / "cost.json").read_text())["status"] == status
+    assert f"recover_run.py {run.name}" in (run / "notes.md").read_text()
 
 
 def test_budget_guard_blocks_before_calling(tmp_path) -> None:
     calls = []
     with pytest.raises(SystemExit, match="budget"):
-        _launch(tmp_path, lambda: calls.append(1), budget_usd=0.1)
+        _launch(tmp_path, calls.append, budget_usd=0.1)
     with pytest.raises(SystemExit, match="budget"):
-        _launch(tmp_path, lambda: calls.append(1), budget_usd=60.0)  # above the total budget
+        _launch(tmp_path, calls.append, budget_usd=60.0)  # above the total budget
     assert calls == [] and list(tmp_path.iterdir()) == []
 
 
@@ -93,9 +110,10 @@ class Function:
         self.options = options
         return self
 
-    def remote(self, *args):
+    def spawn(self, *args):  # no `remote`: it would tie the run to the client
         self.launched.append(args)
-        return {"files": {"notes.md": b"# remote\n"}, "seconds": 60.0, "status": "finished"}
+        result = {"files": {"notes.md": b"# remote\n"}, "seconds": 60.0, "status": "finished"}
+        return types.SimpleNamespace(object_id="fc-1", get=lambda: result)
 
 
 class App:
@@ -241,35 +259,90 @@ def test_parity_resources_match_the_plan(load_script, tmp_path) -> None:
     assert cost["ceiling_usd"] == pytest.approx(planned.cost.ceiling_usd)
 
 
-@pytest.mark.parametrize("exit_code", [0, 3])
-def test_grpo_function_keeps_the_logs_even_after_a_crash(load_script, monkeypatch, tmp_path, exit_code) -> None:
-    """The remote function itself, with a small script in place of verl."""
+GRPO_SETTINGS = {
+    "loop": '{"start_layer": 12, "num_layers": 4, "alphas": [0.5, 0.5]}', "val_size": 4, "seed": 0,
+    "model_id": "m", "steps": 3, "save_model": True, "overrides": [],
+}
+RUN = {"name": "2026-01-02_030405_smoke", "gpu": "A100-80GB", "cpu_cores": 8.0, "memory_gib": 64.0}
+
+
+@pytest.fixture
+def fake_verl(load_script, monkeypatch, tmp_path):
+    """The GRPO script with a small program in place of verl: logs, a checkpoint, then ``ending``."""
     import looped_qwen.verl_run as verl_run
 
-    module = load_script("modal_verl_grpo")
-    monkeypatch.setattr(module, "RUNS_DIR", str(tmp_path / "runs"))
-    monkeypatch.setattr(module, "VERL_DIR", str(tmp_path))
-    clock = types.SimpleNamespace(monotonic=time.monotonic, sleep=lambda _: time.sleep(0.02))
-    monkeypatch.setattr(module, "time", clock)
-    prepared = types.SimpleNamespace(stdout='log line\n["t.parquet", "v.parquet", "/model"]\n')
-    monkeypatch.setattr(subprocess, "run", lambda *_, **__: prepared)
+    def load(ending, on_sleep=lambda: None):
+        module = load_script("modal_verl_grpo")
+        monkeypatch.setattr(module, "RUNS_DIR", str(tmp_path / "runs"))
+        monkeypatch.setattr(module, "VERL_DIR", str(tmp_path))
 
-    def fake_command(loop, config_dir, run_dir, train, val, steps, model, **_):
-        assert (train, val, model, loop.iterations) == ("t.parquet", "v.parquet", "/model", 2)
-        write_verl_logs(tmp_path / "source")
-        code = f"import shutil, sys; shutil.copytree({str(tmp_path / 'source')!r}, {str(run_dir / 'verl')!r}, dirs_exist_ok=True); sys.exit({exit_code})"
-        return [sys.executable, "-c", code], {}
+        def sleep(_):
+            time.sleep(0.02)
+            on_sleep()
 
-    monkeypatch.setattr(verl_run, "build_command", fake_command)
-    settings = {
-        "loop": '{"start_layer": 12, "num_layers": 4, "alphas": [0.5, 0.5]}', "val_size": 4, "seed": 0,
-        "model_id": "m", "steps": 3, "save_model": False, "overrides": [],
-    }
-    result = module.run_grpo.fn("smoke", settings, 60.0, "token")
+        monkeypatch.setattr(module, "time", types.SimpleNamespace(sleep=sleep))
+        prepared = types.SimpleNamespace(stdout='log line\n["t.parquet", "v.parquet", "/model"]\n')
+        monkeypatch.setattr(subprocess, "run", lambda *_, **__: prepared)
+
+        def fake_command(loop, config_dir, run_dir, train, val, steps, model, **_):
+            assert (train, val, model, loop.iterations) == ("t.parquet", "v.parquet", "/model", 2)
+            assert tmp_path / "runs" not in Path(run_dir).parents  # verl never writes to the volume itself
+            source = tmp_path / "source"
+            write_verl_logs(source / "verl")
+            (source / "checkpoints" / "global_step_2").mkdir(parents=True)
+            (source / "checkpoints" / "global_step_2" / "w.bin").write_bytes(b"weights")
+            (source / "checkpoints" / "latest_checkpointed_iteration.txt").write_text("2")
+            code = (
+                "import shutil, sys, time; print('console', flush=True); "
+                f"shutil.copytree({str(source)!r}, {str(run_dir)!r}, dirs_exist_ok=True); {ending}"
+            )
+            return [sys.executable, "-c", code], {}
+
+        monkeypatch.setattr(verl_run, "build_command", fake_command)
+        return module
+
+    return load
+
+
+@pytest.mark.parametrize("exit_code", [0, 3])
+def test_grpo_function_keeps_the_logs_even_after_a_crash(fake_verl, tmp_path, exit_code) -> None:
+    module = fake_verl(f"sys.exit({exit_code})")
+    result = module.run_grpo.fn(RUN, GRPO_SETTINGS, 60.0, "token")
     assert result["status"] == ("finished" if exit_code == 0 else "failed with exit code 3")
     assert {"figures/training_curves.png", "verl/console.log", "verl/metrics.jsonl"} <= set(result["files"])
-    assert not any(name.startswith("verl/rollouts") for name in result["files"])
+    assert not any(name.startswith(("verl/rollouts", "checkpoints")) for name in result["files"])
     assert result["files"]["generations.jsonl"].count(b"\n") == 9
+    assert (tmp_path / "runs" / RUN["name"] / "checkpoints" / "global_step_2" / "w.bin").read_bytes() == b"weights"
+
+
+def test_a_cancelled_grpo_run_keeps_its_steps_and_checkpoint(fake_verl, tmp_path) -> None:
+    """Modal cancels with SIGUSR1 while verl is still training."""
+    run = tmp_path / "runs" / RUN["name"]
+    seen = []
+
+    def cancel_after_the_last_step():
+        if len((run / "metrics.jsonl").read_bytes().splitlines()) == 4 and not seen:
+            seen.append(json.loads((run / "cost.json").read_text()))
+            signal.raise_signal(signal.SIGUSR1)
+
+    module = fake_verl("time.sleep(120)", cancel_after_the_last_step)
+    start = time.monotonic()
+    with pytest.raises(Cancelled):
+        module.run_grpo.fn(RUN, GRPO_SETTINGS, 100.0, "token")
+    assert time.monotonic() - start < 60  # verl was stopped, not awaited
+    assert seen[0]["status"] == "running" and seen[0]["last_step"] == 3  # already on the volume before the signal
+    cost = json.loads((run / "cost.json").read_text())
+    assert cost["status"] == "cancelled" and cost["last_step"] == 3 and cost["actual_usd"] > 0
+    assert cost["last_metrics"]["critic/rewards/mean"] == pytest.approx(0.35)
+    assert len((run / "generations.jsonl").read_bytes().splitlines()) == 9
+    assert (run / "verl" / "console.log").read_text() == "console\n"
+    assert (run / "checkpoints" / "global_step_2" / "COMPLETE").exists()
+
+
+def test_a_grpo_run_stopped_by_its_time_limit_is_reported(fake_verl, tmp_path) -> None:
+    result = fake_verl("time.sleep(120)").run_grpo.fn(RUN, GRPO_SETTINGS, 1.5, "token")
+    assert result["status"] == "stopped at the time limit"
+    assert json.loads(result["files"]["cost.json"])["status"] == "stopped at the time limit"
 
 
 def test_clients_need_neither_torch_nor_matplotlib() -> None:

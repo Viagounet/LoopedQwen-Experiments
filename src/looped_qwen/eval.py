@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 import torch
 import torch.nn.functional as F
@@ -170,8 +170,12 @@ def run_grid(
     max_length: int = 1024,
     max_chunks: Optional[int] = 4,
     pattern_period: Optional[int] = 4,
+    on_result: Callable[[dict[str, Any]], None] = lambda row: None,
 ) -> dict[str, Any]:
-    """Baseline + parity check + full grid; returns a JSON-serialisable dict."""
+    """Baseline + parity check + full grid; returns a JSON-serialisable dict.
+
+    ``on_result`` receives each row as soon as it is measured.
+    """
     grid = build_grid(windows, iterations, alphas, pattern_period)
     wrapper = LoopedQwen(model, grid[0])
     for cfg in grid:  # fail fast on invalid windows before spending GPU time
@@ -179,8 +183,12 @@ def run_grid(
     chunks = make_chunks(tokenizer, text, max_length, max_chunks)
 
     baseline = evaluate(wrapper, chunks, None)
+    on_result(asdict(baseline))
     parity = {w: parity_check(wrapper, chunks[0], w, pattern_period) for w in windows}
-    results = [evaluate(wrapper, chunks, cfg) for cfg in grid]
+    results = []
+    for cfg in grid:
+        results.append(evaluate(wrapper, chunks, cfg))
+        on_result(asdict(results[-1]))
     return {
         "model_layers": wrapper.num_layers,
         "text_model_path": wrapper.parts.text_model_path,

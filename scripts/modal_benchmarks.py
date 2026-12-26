@@ -10,14 +10,14 @@ Then, in this order:
     modal run scripts/modal_benchmarks.py::speed
     modal run scripts/modal_benchmarks.py::bench --backend sglang --batch-size 64
 
-Results land in logs/<date>_<name>/. The remote side also writes to a Modal volume after
-each configuration, so a run stopped by its timeout can be recovered from there.
+Results land in logs/<date>_<name>/. The remote side writes the same directory to a Modal
+volume, committed every 30 s at most while records arrive: after a cancelled run or a lost client,
+``python scripts/recover_run.py <run>``. Add ``--detach`` after ``modal run`` to outlive the client.
 """
 
 from __future__ import annotations
 
 import sys
-import time
 import uuid
 from pathlib import Path
 
@@ -27,7 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if (REPO_ROOT / "src").is_dir():
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from looped_qwen.modal_common import claim_attempt, launch, looped_image # noqa: E402
+from looped_qwen.modal_common import claim_attempt, launch, looped_image, spawn_and_wait  # noqa: E402
 
 CACHE_DIR = "/cache"
 RUNS_DIR = "/runs"
@@ -48,13 +48,6 @@ remote = app.function(
 )
 
 
-def _packed(logger, start: float) -> dict:
-    from looped_qwen.logging_utils import pack_run_dir
-
-    runs.commit()
-    return {"files": pack_run_dir(logger.dir), "seconds": time.monotonic() - start}
-
-
 def _download(model_id: str) -> str:
     """Local path of a Hub model, or of a checkpoint on the runs volume (``/runs/...``)."""
     if model_id.startswith("/"):
@@ -69,55 +62,57 @@ def _download(model_id: str) -> str:
 
 
 @remote
-def run_bench(name: str, plan: dict, max_seconds: float, token: str) -> dict:
+def run_bench(run: dict, plan: dict, max_seconds: float, token: str) -> dict:
     claim_attempt(attempts, token)
     from looped_qwen.bench_runner import run_plan
-    from looped_qwen.logging_utils import RunLogger
+    from looped_qwen.volume_run import VolumeRun
 
-    start = time.monotonic()
-    logger = RunLogger(name, RUNS_DIR, config=plan)
-    plan = {**plan, "model_id": _download(plan["model_id"])}
-    run_plan(plan, logger, max_seconds=max_seconds - (time.monotonic() - start), on_progress=runs.commit)
-    return _packed(logger, start)
+    with VolumeRun(run, RUNS_DIR, plan, runs.commit) as volume_run:
+        plan = {**plan, "model_id": _download(plan["model_id"])}
+        run_plan(plan, volume_run.logger, max_seconds=max_seconds - volume_run.seconds, on_progress=volume_run.commit)
+    return volume_run.packed()
 
 
 @remote
-def run_speed_grid(name: str, settings: dict, max_seconds: float, token: str) -> dict:
+def run_speed_grid(run: dict, settings: dict, max_seconds: float, token: str) -> dict:
     claim_attempt(attempts, token)
     from looped_qwen.bench_runner import parse_config
-    from looped_qwen.logging_utils import RunLogger
     from looped_qwen.speed import Grid, run_speed
+    from looped_qwen.volume_run import VolumeRun
 
-    start = time.monotonic()
-    logger = RunLogger(name, RUNS_DIR, config=settings)
-    run_speed(
-        logger, _download(settings["model_id"]), settings["engines"], [parse_config(c) for c in settings["configs"]],
-        Grid(tuple(settings["batch_sizes"]), tuple(settings["prompt_lengths"]), settings["new_tokens"],
-             settings["repeats"], settings["seed"]),
-        max_positions=settings["max_positions"], max_seconds=max_seconds, on_progress=runs.commit,
-    )
-    return _packed(logger, start)
+    with VolumeRun(run, RUNS_DIR, settings, runs.commit) as volume_run:
+        run_speed(
+            volume_run.logger, _download(settings["model_id"]), settings["engines"],
+            [parse_config(c) for c in settings["configs"]],
+            Grid(tuple(settings["batch_sizes"]), tuple(settings["prompt_lengths"]), settings["new_tokens"],
+                 settings["repeats"], settings["seed"]),
+            max_positions=settings["max_positions"], max_seconds=max_seconds, on_progress=volume_run.commit,
+        )
+    return volume_run.packed()
 
 
 @remote
-def run_parity(name: str, settings: dict, token: str) -> dict:
-    """SGLang greedy decoding rescored by HF; the unmodified model calibrates the tolerance.
-
-    One model in memory at a time: each engine is shut down before the next, HF comes last.
-    """
+def run_parity(run: dict, settings: dict, token: str) -> dict:
+    """SGLang greedy decoding rescored by HF; the unmodified model calibrates the tolerance."""
     claim_attempt(attempts, token)
+    from looped_qwen.volume_run import VolumeRun
+
+    with VolumeRun(run, RUNS_DIR, settings, runs.commit) as volume_run:
+        _parity(volume_run.logger, settings, volume_run.commit)
+    return volume_run.packed()
+
+
+def _parity(logger, settings: dict, commit) -> None:
+    """One model in memory at a time: each engine is shut down before the next, HF comes last."""
     from looped_qwen.benchmarks import BENCHMARKS, load_examples
     from looped_qwen.bench_runner import parse_config
     from looped_qwen.config import LoopConfig
     from looped_qwen.eval import load_model_and_tokenizer
-    from looped_qwen.logging_utils import RunLogger
     from looped_qwen.looped import LoopedQwen
     from looped_qwen.parity import compare_logprobs, token_logprobs, verdict
     from looped_qwen.sglang_backend import engine_kwargs, greedy_with_logprobs, open_engine, peak_host_memory_gib
     from transformers import AutoTokenizer
 
-    start = time.monotonic()
-    logger = RunLogger(name, RUNS_DIR, config=settings)
     path = _download(settings["model_id"])
     tokenizer = AutoTokenizer.from_pretrained(path)
     bench = BENCHMARKS["gsm8k"]
@@ -129,7 +124,7 @@ def run_parity(name: str, settings: dict, token: str) -> dict:
         with open_engine(**engine_kwargs(path, config.loop, cuda_graph=settings["cuda_graph"])) as engine:
             decoded[config.label] = greedy_with_logprobs(engine, prompts, settings["new_tokens"])
         logger.log_metrics({"kind": "host_memory", "after": config.label, **peak_host_memory_gib()})
-        runs.commit()  # keeps the trace of a run that dies later
+        commit()  # keeps the trace of a run that dies later
 
     model, _ = load_model_and_tokenizer(path, "bfloat16", "cuda")
     wrapper = LoopedQwen(model, LoopConfig(0, 4, 1, 1.0), collect_stats=False)
@@ -148,7 +143,6 @@ def run_parity(name: str, settings: dict, token: str) -> dict:
     lines = ["## SGLang vs HF, mean |log-prob difference|", "", "| config | prefill | decode | ok |", "|---|---|---|---|"]
     lines += [f"| {c} | {v['prefill_mean']:.4f} | {v['decode_mean']:.4f} | {v['ok']} |" for c, v in results.items()]
     logger.note("\n".join(lines))
-    return _packed(logger, start)
 
 
 def _csv(value: str, cast: type = str) -> list:
@@ -172,7 +166,8 @@ def bench(
     print(describe_plan(plan, gpu))
     # Stop between batches early enough to draw the figures before the hard timeout.
     max_seconds = max(60.0, timeout_minutes * 60 - 300.0)
-    launch(lambda: _gpu(run_bench, gpu, timeout_minutes).remote(name, plan, max_seconds, uuid.uuid4().hex), name, plan, gpu,
+    fn = _gpu(run_bench, gpu, timeout_minutes)
+    launch(lambda run: spawn_and_wait(fn, run, plan, max_seconds, uuid.uuid4().hex), name, plan, gpu,
            total_seconds(plan, gpu), timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)
 
 
@@ -191,8 +186,9 @@ def speed(
         "new_tokens": new_tokens, "repeats": repeats, "seed": seed, "max_positions": max_positions,
     }
     max_seconds = max(60.0, timeout_minutes * 60 - 300.0)
-    launch(lambda: _gpu(run_speed_grid, gpu, timeout_minutes).remote(name, settings, max_seconds, uuid.uuid4().hex),
-           name, settings, gpu, SPEED_RUN_SECONDS, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)
+    fn = _gpu(run_speed_grid, gpu, timeout_minutes)
+    launch(lambda run: spawn_and_wait(fn, run, settings, max_seconds, uuid.uuid4().hex), name, settings, gpu,
+           SPEED_RUN_SECONDS, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)
 
 
 @app.local_entrypoint()
@@ -203,5 +199,6 @@ def parity(
 ) -> None:
     settings = {"model_id": model_id, "configs": _csv(configs), "n": n, "new_tokens": new_tokens, "seed": seed,
                 "cuda_graph": cuda_graph}
-    launch(lambda: _gpu(run_parity, gpu, timeout_minutes).remote(name, settings, uuid.uuid4().hex), name, settings,
+    fn = _gpu(run_parity, gpu, timeout_minutes)
+    launch(lambda run: spawn_and_wait(fn, run, settings, uuid.uuid4().hex), name, settings,
            gpu, 15 * 60, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Sequence, Union
 
 from .benchmarks import GSM8K_SHOTS, extract_gsm8k
 from .config import LoopConfig
-from .logging_utils import RunLogger, read_jsonl
+from .logging_utils import RunLogger, append_bytes, read_jsonl
 from .verl_plugin import LOOP_ENV, loop_to_json, sglang_text_config_override
 
 PathLike = Union[str, Path]
@@ -99,7 +100,10 @@ def build_command(
     overrides: Sequence[str] = (),
     python: str = "python",
 ) -> tuple[list[str], dict[str, str]]:
-    """Command and extra environment; ``loop=None`` trains the unmodified model."""
+    """Command and extra environment; ``loop=None`` trains the unmodified model.
+
+    verl writes under ``run_dir``. ``save_model`` keeps the weights at mid-run and at the end.
+    """
     if steps < 1:
         raise ValueError("steps must be >= 1")
     if loop is not None and loop.iterations < 2:
@@ -121,9 +125,11 @@ def build_command(
         "VERL_FILE_LOGGER_PATH": str(run_dir / "verl" / "metrics.jsonl"),
         "PYTHONPATH": str(package.parent),
         "TOKENIZERS_PARALLELISM": "false",
+        "PYTHONUNBUFFERED": "1",  # the console is a file, block-buffered otherwise
     }
     if save_model:
-        arguments.append(f"trainer.save_freq={steps}")
+        # verl always saves the last step too: 25 and 50 for 50 steps.
+        arguments.append(f"trainer.save_freq={(steps + 1) // 2}")
     if loop is not None:
         arguments += [
             "actor_rollout_ref.model.external_lib=looped_qwen.verl_external",
@@ -149,26 +155,122 @@ def _flatten(records: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return [{"step": step, **data} for step, data in sorted(by_step.items())]
 
 
-def import_verl_logs(logger: RunLogger, verl_dir: PathLike) -> list[dict[str, Any]]:
-    """Copy verl's metrics and samples into the run files, then draw the figures.
+def _mirror(source: Path, target: Path, whole_lines: bool) -> None:
+    """Append to ``target`` what ``source`` gained. The size of ``target`` is the only state,
+    so an interrupted copy resumes where it stopped."""
+    if not source.exists():
+        return
+    done = target.stat().st_size if target.exists() else 0
+    with source.open("rb") as handle:
+        handle.seek(done)
+        data = handle.read()
+    if whole_lines:
+        data = data[: data.rfind(b"\n") + 1]
+    if data:
+        append_bytes(target, data)
 
-    Tolerates a run stopped by its timeout: whatever was written is imported.
+
+class VerlMirror:
+    """Copies verl's files into the run directory while verl is running.
+
+    verl keeps ``metrics.jsonl`` and its console open for the whole run, which blocks the
+    reload of a Modal volume: it writes to ``source`` on the container's disk, and ``sync``
+    appends complete records to the run directory. What was already copied is read back from
+    the run directory, so a new instance continues where another one was interrupted.
     """
-    verl_dir = Path(verl_dir)
-    metrics_path = verl_dir / "metrics.jsonl"
-    steps = _flatten(read_jsonl(metrics_path)) if metrics_path.exists() else []
-    for record in steps:
-        logger.log_metrics({"kind": "grpo_step", **record})
-    samples: dict[str, list[dict[str, Any]]] = {}
-    for phase in ("rollouts", "validation"):
-        for path in sorted((verl_dir / phase).glob("*.jsonl"), key=lambda p: int(p.stem)):
-            for row in read_jsonl(path):
-                samples.setdefault(phase, []).append(row)
-                logger.log_generation({"phase": phase, **row})
+
+    def __init__(self, logger: RunLogger, source: PathLike, checkpoints: Optional[PathLike] = None) -> None:
+        self.logger, self.source = logger, Path(source)
+        self.checkpoints = None if checkpoints is None else Path(checkpoints)
+        self.target = logger.dir / "verl"
+        self.target.mkdir(exist_ok=True)
+        logged = logger.dir / "metrics.jsonl"
+        self._steps = sum(r.get("kind") == "grpo_step" for r in read_jsonl(logged, partial=True))
+        rows = read_jsonl(logger.dir / "generations.jsonl", partial=True)
+        self._samples = {(r.get("phase"), r.get("step")) for r in rows}
+        self._sizes: dict[Path, int] = {}
+        self._failed: set[str] = set()
+
+    def sync_logs(self, final: bool = False) -> int:
+        """Copy the console, the metrics and the samples; returns the number of new steps.
+
+        A sample file is imported once its size is stable between two calls: verl writes it
+        in the background. ``final`` (verl has ended) imports it as it is.
+        """
+        _mirror(self.source / "console.log", self.target / "console.log", whole_lines=False)
+        metrics = self.target / "metrics.jsonl"
+        _mirror(self.source / "metrics.jsonl", metrics, whole_lines=True)
+        for phase in ("rollouts", "validation"):
+            for path in self._sample_files(phase):
+                key = (phase, int(path.stem))
+                size = path.stat().st_size
+                if key in self._samples or not size:
+                    continue
+                if not final and self._sizes.get(path) != size:
+                    self._sizes[path] = size
+                    continue
+                self.logger.log_generations({"phase": phase, **row} for row in read_jsonl(path, partial=True))
+                self._samples.add(key)
+        records = read_jsonl(metrics, partial=True)[self._steps:] if metrics.exists() else []
+        for record in records:
+            self.logger.log_metrics({"kind": "grpo_step", "step": int(record["step"]), **record["data"]})
+            self._steps += 1
+            print(_step_line(record), flush=True)  # also in `modal app logs`
+        return len(records)
+
+    def _sample_files(self, phase: str) -> list[Path]:
+        return sorted((self.source / phase).glob("*.jsonl"), key=lambda p: int(p.stem))
+
+    def sync_checkpoints(self, final: bool = False) -> list[int]:
+        """Copy the checkpoints verl has finished; ``COMPLETE`` is written last in each.
+
+        A failed copy is noted and tried again only by the ``final`` call.
+        """
+        tracker = None if self.checkpoints is None else self.checkpoints / "latest_checkpointed_iteration.txt"
+        if tracker is None or not tracker.exists() or not tracker.read_text().strip():
+            return []
+        latest, copied = int(tracker.read_text()), []
+        for source in sorted(self.checkpoints.glob("global_step_*"), key=lambda p: int(p.name.rsplit("_", 1)[1])):
+            step = int(source.name.rsplit("_", 1)[1])
+            target = self.logger.dir / "checkpoints" / source.name
+            if step > latest or (target / "COMPLETE").exists() or (source.name in self._failed and not final):
+                continue
+            try:
+                shutil.copytree(source, target, copy_function=shutil.copyfile, dirs_exist_ok=True)
+            except OSError as exc:
+                self._failed.add(source.name)
+                self.logger.note(f"**Checkpoint of step {step} not copied:** `{type(exc).__name__}: {exc}`")
+                continue
+            (target / "COMPLETE").write_text(f"{step}\n")
+            self.logger.note(f"Checkpoint of step {step}: `checkpoints/{source.name}/actor/huggingface`.")
+            copied.append(step)
+        return copied
+
+    def sync(self, final: bool = False) -> bool:
+        """Everything, logs first; True when there is a new step or checkpoint to commit."""
+        steps = self.sync_logs(final)
+        return bool(self.sync_checkpoints(final)) or steps > 0
+
+
+def _step_line(record: Mapping[str, Any]) -> str:
+    data = record["data"]
+    shown = {k: data[k] for k in ("critic/rewards/mean", "timing_s/step") if data.get(k) is not None}
+    return f"step {record['step']}: " + ", ".join(f"{k}={float(v):.4g}" for k, v in shown.items())
+
+
+def import_verl_logs(logger: RunLogger, verl_dir: PathLike) -> list[dict[str, Any]]:
+    """Import what a finished or interrupted verl run left in ``verl_dir``, then draw the figures.
+
+    Records already imported during the run are not repeated.
+    """
+    VerlMirror(logger, verl_dir).sync_logs(final=True)
+    metrics = logger.dir / "verl" / "metrics.jsonl"
+    steps = _flatten(read_jsonl(metrics, partial=True)) if metrics.exists() else []
     if not steps:
         logger.note("verl logged no training step: no result.")
         return []
-    _report(logger, steps, samples.get("rollouts", []))
+    samples = read_jsonl(logger.dir / "generations.jsonl", partial=True)
+    _report(logger, steps, [row for row in samples if row.get("phase") == "rollouts"])
     return steps
 
 
