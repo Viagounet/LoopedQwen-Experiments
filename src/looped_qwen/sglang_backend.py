@@ -6,7 +6,9 @@ the log-probs against HF (:mod:`looped_qwen.parity`) before trusting any score.
 
 from __future__ import annotations
 
+import gc
 import json
+import os
 import time
 from contextlib import contextmanager
 from typing import Any, Iterator, Optional, Sequence
@@ -14,6 +16,26 @@ from typing import Any, Iterator, Optional, Sequence
 from .config import LoopConfig
 from .generate import Generation, GenerationBatch, GenerationSettings, truncate_at_stop
 from .verl_plugin import sglang_text_config_override
+
+
+#: Kernels that avoid flashinfer, SGLang's default on L4 and A100, whose attention is compiled
+#: with nvcc in every new container. GRPO uses the same values (configs/verl_grpo_gsm8k.yaml),
+#: so that the parity check covers the kernels it runs.
+KERNEL_BACKENDS = {
+    "attention_backend": "triton", "linear_attn_prefill_backend": "triton", "sampling_backend": "pytorch",
+}
+
+
+def raise_on_engine_failure(signum: int, frame: Any) -> None:
+    """SIGQUIT handler: a scheduler process that fails to start signals its parent.
+
+    SGLang's own handler then SIGKILLs the parent too. On Modal the container exits with code
+    137, reported as a memory problem and retried. An exception ends the call instead.
+    """
+    from sglang.srt.utils import kill_process_tree
+
+    kill_process_tree(os.getpid(), include_parent=False)
+    raise RuntimeError("an SGLang process failed during start-up; its traceback is in the output above")
 
 
 def engine_kwargs(
@@ -44,6 +66,18 @@ def engine_kwargs(
         "disable_cuda_graph": not cuda_graph,
         "json_model_override_args": json.dumps(override),
         "log_level": "error",
+        "custom_sigquit_handler": raise_on_engine_failure,
+        **KERNEL_BACKENDS,
+    }
+
+
+def peak_host_memory_gib() -> dict[str, float]:
+    """Peak resident memory of this process and of its largest finished child (Linux)."""
+    import resource
+
+    return {
+        "self_gib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20,
+        "largest_child_gib": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 2**20,
     }
 
 
@@ -55,7 +89,9 @@ def open_engine(**kwargs: Any) -> Iterator[Any]:
     try:
         yield engine
     finally:
-        engine.shutdown()
+        engine.shutdown()  # kills the engine's processes and waits for them, which frees their memory
+        del engine
+        gc.collect()
 
 
 def _sampling_params(settings: GenerationSettings) -> dict[str, Any]:

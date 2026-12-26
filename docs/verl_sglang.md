@@ -25,6 +25,31 @@ SGLang v1.0.0 (`168f85b3`), verl `8cbf2fe2`, transformers 5.24.1 (`e68083bd`). S
 épingle transformers 5.19.0 ; verl force 5.24.1 dans son lock. Toutes nos images SGLang
 s'installent donc depuis ce lock (`modal_common.looped_image`).
 
+## Noyaux GPU et `nvcc`
+
+Le premier run `parity` (2026-12-26) a échoué faute de `nvcc` ; récit et coût dans
+`docs/benchmarks_grpo.md`, § 5. Ce que dit le code de SGLang v1.0.0 :
+
+| Composant | Par défaut sur L4 / A100 | Notre réglage |
+|---|---|---|
+| Attention | `flashinfer`, compilé par `nvcc` (verl le force aussi) | `attention_backend: triton` |
+| DeltaNet, prefill | `triton` ; `flashinfer` possible sur H100 | `linear_attn_prefill_backend: triton` |
+| Échantillonnage | `flashinfer` si top-k, top-p ou min-p | `sampling_backend: pytorch` |
+| Activation du MLP (`silu_and_mul`) | **compilée par SGLang avec `nvcc`**, sans repli | inchangé |
+
+La dernière ligne décide : **changer d'attention ne suffit pas, il faut `nvcc`.** L'image
+installe donc les paquets apt de CUDA 13.0, la version du torch verrouillé (`cu130`). Triton
+est gardé en plus, pour ne pas recompiler l'attention sur un GPU facturé à chaque conteneur.
+
+* Base fixée à `python:3.12-slim-bookworm` : NVIDIA ne publie pas CUDA 13.0 pour Debian 13,
+  que `debian_slim` utilise dans les versions récentes de Modal.
+* Le lock verl n'est pas touché : transformers reste en 5.24.1.
+* Écarté : l'image `nvidia/cuda:*-devel`, qui n'a pas le Python attendu par `uv sync` ; le
+  `nvcc` de PyPI, rangé dans `lib` alors que les deux JIT cherchent `lib64`.
+* `MAX_JOBS=4` borne les compilations parallèles, donc leur mémoire.
+* Les réglages sont dans `sglang_backend.KERNEL_BACKENDS` et recopiés dans la config GRPO ; un
+  test vérifie qu'ils sont identiques. Triton peut être plus lent que flashinfer : non mesuré.
+
 ## Principe
 
 ```
@@ -47,6 +72,7 @@ SGLang (`patches/sglang-v1.0.0-qwen3_5-loop.patch`) :
 |---|---|---|
 | `srt/configs/qwen3_5.py` | `Qwen3_5TextConfig` | champs `loop_start`, `loop_end`, `loop_alphas`, `loop_physical_layers` |
 | `srt/configs/qwen3_5_loop.py` (nouveau) | `LoopSchedule`, `build_loop_schedule` | correspondance des couches, copie des poids, validation |
+| `srt/models/qwen3_5.py` | `Qwen3_5ForCausalLM._build_loop` | lecture de la config, refus du MoE et de PP > 1 |
 | `srt/models/qwen3_5.py` | `Qwen3_5ForCausalLM.forward` | damping en fin de passe |
 | `srt/models/qwen3_5.py` | `load_weights` (les deux classes) | copie des poids de la fenêtre |
 
@@ -69,7 +95,8 @@ Côté verl, sans modification de son code :
 | **Boucle d'un seul côté** | GRPO tournerait sans erreur sur la mauvaise politique | config unique ; `training/rollout_probs_diff_mean` |
 | **FSDP** | Une couche est appelée K fois par forward | gradients exacts vérifiés avec FSDP2 sur CPU, 1 processus ; **non vérifiés** en multi-GPU, avec offload ou gradient checkpointing |
 | **Séquences compactées** | verl impose `use_remove_padding: true` (il refuse `false`) alors que son exemple Qwen3.5 met encore `false` | `rollout_probs_diff_mean` de la baseline au smoke |
-| **Limites du patch** | modèle dense, pas de pipeline parallèle, fenêtre alignée sur 4 couches | erreurs explicites |
+| **Limites du patch** | modèle dense (`_qwen3_5_is_moe` faux), pas de pipeline parallèle, fenêtre alignée sur 4 couches | erreurs explicites |
+| **Nom ou attribut inexistant dans SGLang** | Python ne le signale qu'à l'exécution : second échec de `parity` (`docs/benchmarks_grpo.md`, § 5) | contrôle statique dans `tests/test_sglang_patch.py` |
 
 ## Validation, dans l'ordre
 

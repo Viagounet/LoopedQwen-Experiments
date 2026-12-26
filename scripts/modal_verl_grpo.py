@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import sys
 import time
+import uuid
 from pathlib import Path
 
 import modal
@@ -23,7 +24,7 @@ if (REPO_ROOT / "src").is_dir():
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from looped_qwen import versions  # noqa: E402
-from looped_qwen.modal_common import VERL_DIR, launch, looped_image  # noqa: E402
+from looped_qwen.modal_common import VERL_DIR, claim_attempt, launch, looped_image  # noqa: E402
 
 CACHE_DIR = "/cache"
 RUNS_DIR = "/runs"
@@ -38,6 +39,7 @@ image = (
 )
 hf_cache = modal.Volume.from_name("looped-qwen-hf-cache", create_if_missing=True)
 runs = modal.Volume.from_name("looped-qwen-runs", create_if_missing=True)
+attempts = modal.Dict.from_name("looped-qwen-attempts", create_if_missing=True)
 app = modal.App("looped-qwen-grpo", image=image)
 
 
@@ -45,7 +47,7 @@ app = modal.App("looped-qwen-grpo", image=image)
     gpu="A100-80GB", cpu=CPU_CORES, memory=int(MEMORY_GIB * 1024), timeout=40 * 60, retries=0, max_containers=1,
     volumes={CACHE_DIR: hf_cache, RUNS_DIR: runs},
 )
-def run_grpo(name: str, settings: dict, max_seconds: float) -> dict:
+def run_grpo(name: str, settings: dict, max_seconds: float, token: str) -> dict:
     """Run verl in a subprocess, then import its logs, even if it failed or was stopped."""
     import json
     import os
@@ -55,6 +57,7 @@ def run_grpo(name: str, settings: dict, max_seconds: float) -> dict:
     from looped_qwen.verl_plugin import loop_from_json
     from looped_qwen.verl_run import build_command, import_verl_logs
 
+    claim_attempt(attempts, token)
     start = time.monotonic()
     logger = RunLogger(name, RUNS_DIR, config=settings)
     work = logger.dir / "verl"
@@ -138,5 +141,5 @@ def main(
     fn = run_grpo.with_options(gpu=gpu, timeout=timeout_minutes * 60)
     # Leave time to import the logs and draw the figures before the hard timeout.
     max_seconds = timeout_minutes * 60 - 240.0
-    launch(lambda: fn.remote(name, settings, max_seconds), name, settings, gpu, grpo_run_seconds(gpu, steps, extra),
-           timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)
+    launch(lambda: fn.remote(name, settings, max_seconds, uuid.uuid4().hex), name, settings, gpu,
+           grpo_run_seconds(gpu, steps, extra), timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)

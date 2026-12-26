@@ -88,6 +88,10 @@ actor_rollout_ref:
         # Off until the parity checks pass with them (docs/verl_sglang.md, risks).
         disable_radix_cache: true
         disable_prefill_cuda_graph: true
+        # Same as sglang_backend.KERNEL_BACKENDS; verl would otherwise ask for flashinfer.
+        attention_backend: triton
+        linear_attn_prefill_backend: triton
+        sampling_backend: pytorch
 
 trainer:
   project_name: looped_qwen

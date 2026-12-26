@@ -1,0 +1,11 @@
+{
+  "where": "modal",
+  "gpu": "L4",
+  "cpu_cores": 4.0,
+  "memory_gib": 32.0,
+  "expected_usd": 0.19766399999999998,
+  "ceiling_usd": 0.19766399999999998,
+  "timeout_s": 600,
+  "status": "failed: RuntimeError",
+  "actual_usd": null
+}

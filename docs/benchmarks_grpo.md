@@ -1,7 +1,8 @@
 # Protocole : benchmarks, vitesse, GRPO
 
-État : le code est prêt et testé sur CPU avec de faux modèles. **Rien n'a encore tourné sur
-le vrai modèle ni sur GPU.** Les durées et les coûts ci-dessous sont des estimations.
+État : le code est testé sur CPU avec de faux modèles. `parity` a été lancé deux fois le
+2026-12-26 et a échoué deux fois au démarrage de SGLang (§ 5) : **aucun résultat sur GPU.**
+Les durées et les coûts ci-dessous sont des estimations.
 
 ## 1. Configurations comparées
 
@@ -93,23 +94,72 @@ jusqu'à son timeout ; c'est lui que le garde-fou compare au budget.
 
 | Palier | Run | GPU | Est. min | Est. $ | Timeout | Plafond $ |
 |---|---|---|---|---|---|---|
-| 1 | perplexity (parité K=1, grille) | L4 | 15 | 0,28 | 30 min | 0,56 |
-| 1 | parity (SGLang contre HF) | L4 | 15 | 0,28 | 30 min | 0,56 |
-| 1 | speed | L4 | 40 | 0,75 | 60 min | 1,12 |
-| 1 | bench-hf-check (GSM8K, n=16) | L4 | 29 | 0,54 | 45 min | 0,84 |
-| 1 | bench-sglang (n=200/100/100) | L4 | 16 | 0,30 | 60 min | 1,12 |
+| 1 | perplexity (parité K=1, grille) | L4 | 15 | 0,30 | 30 min | 0,59 |
+| 1 | parity (SGLang contre HF) | L4 | 15 | 0,30 | 20 min | 0,40 |
+| 1 | speed | L4 | 40 | 0,79 | 60 min | 1,19 |
+| 1 | bench-hf-check (GSM8K, n=16) | L4 | 29 | 0,57 | 45 min | 0,89 |
+| 1 | bench-sglang (n=200/100/100) | L4 | 16 | 0,32 | 60 min | 1,19 |
 | 1 | grpo-smoke (2 steps, K=2) | A100-80GB | 12 | 0,74 | 40 min | 2,39 |
 | 1 | grpo-pilot-k2 (50 steps) | A100-80GB | 71 | 4,26 | 120 min | 7,16 |
-| **1** | **cumul (limite 25 $)** | | | **7,15** | | **13,75** |
+| **1** | **cumul (limite 25 $)** | | | **7,27** | | **13,79** |
 | 2 | grpo-pilot-base (50 steps) | A100-80GB | 64 | 3,84 | 120 min | 7,16 |
-| 2 | bench-sglang-500 | L4 | 37 | 0,69 | 90 min | 1,68 |
-| 2 | bench-trained-k2 (n=500) | L4 | 15 | 0,28 | 45 min | 0,84 |
-| 2 | bench-trained-base (n=500) | L4 | 14 | 0,25 | 45 min | 0,84 |
+| 2 | bench-sglang-500 | L4 | 37 | 0,73 | 90 min | 1,78 |
+| 2 | bench-trained-k2 (n=500) | L4 | 15 | 0,29 | 45 min | 0,89 |
+| 2 | bench-trained-base (n=500) | L4 | 14 | 0,27 | 45 min | 0,89 |
 | 2 | grpo-k2-seed1 | A100-80GB | 71 | 4,26 | 120 min | 7,16 |
 | 2 | grpo-base-seed1 | A100-80GB | 64 | 3,84 | 120 min | 7,16 |
-| **2** | **cumul total (limite 50 $)** | | | **20,31** | | **38,58** |
+| **2** | **cumul total (limite 50 $)** | | | **20,50** | | **38,82** |
 
-La marge restante (environ 11 $ sur chaque palier) sert aux échecs et aux relances.
+La marge restante (environ 11 $ sur chaque palier) sert aux échecs et aux relances ; les deux
+échecs du 2026-12-26 en consomment 0,76 $ dans le garde-fou (0,56 + 0,20).
+
+### Premier échec de `parity` (2026-12-26, 19 h 49)
+
+Run `logs/2026-12-26_194906_parity`. Message final : `Input failed after 8 attempts`, code
+137. Aucune mesure produite.
+
+* **Cause.** Sur L4, SGLang 1.0.0 choisit par défaut l'attention `flashinfer`, compilée à la
+  volée avec `nvcc`. L'image ne le contenait pas.
+* **Le 137 n'indique pas un manque de mémoire.** Quand son scheduler échoue, SGLang envoie
+  SIGKILL à tout l'arbre de processus, parent compris : cela suffit à produire ce code. Un
+  dépassement mémoire n'est pas exclu, mais rien ne le montre, et `memory=` est chez Modal
+  une demande, pas une limite.
+* **Les 8 tentatives.** `retries=0` ne vaut que pour les exceptions. Quand un conteneur meurt,
+  le client Modal relance jusqu'à 8 fois (`MAX_INTERNAL_FAILURE_COUNT`, codé en dur).
+* **Coût estimé : au plus 0,21 $** = 11 min 27 s entre lancement et échec, au tarif de
+  0,000312 $/s, comme si le GPU avait été facturé tout du long. Le garde-fou garde le plafond
+  de 0,56 $. Montant réel : tableau de bord Modal.
+
+Correctif (détail des noyaux dans `docs/verl_sglang.md`) :
+
+| Problème | Réglage |
+|---|---|
+| `nvcc` absent | toolkit CUDA 13.0 dans l'image, avec une compilation d'essai **pendant la construction**, sans GPU |
+| Compilation flashinfer à chaque conteneur | noyaux Triton et échantillonnage PyTorch |
+| Échec du moteur déguisé en 137 | il lève maintenant une exception, non relancée |
+| Relances après mort du conteneur | `claim_attempt` : un second conteneur s'arrête aussitôt, pour tous les runs |
+| Durée | timeout de `parity` : 30 → 20 min |
+| Mémoire | 24 → 32 Gio par précaution (+0,06 $/h) ; un seul modèle chargé à la fois ; pics notés dans `metrics.jsonl` (`host_memory`) |
+
+Contrepartie : un run préempté par Modal s'arrête au lieu de reprendre à zéro. Il faut alors
+le relancer à la main.
+
+### Second échec de `parity` (2026-12-26, 20 h 53)
+
+Run réduit `logs/2026-12-26_205334_parity` (n=4, 64 tokens, timeout de 10 min). Image, `nvcc`
+et noyaux Triton : plus d'erreur. Aucune mesure de parité produite.
+
+* **Erreur.** `NameError: name '_qwen3_5_is_dense' is not defined`, dans `_build_loop`
+  (`srt/models/qwen3_5.py`, ligne 1874), à la construction du modèle bouclé.
+* **Cause : notre patch.** Il appelait un prédicat absent de SGLang v1.0.0, qui ne définit que
+  `_qwen3_5_is_moe`. Le test se contentait d'appliquer le patch et de compiler les fichiers :
+  Python ne résout les noms globaux qu'à l'exécution.
+* **Correctif.** La boucle est refusée si `_qwen3_5_is_moe(config)` est vrai ou si PP > 1.
+* **Garde-fou.** `tests/test_sglang_patch.py` contrôle, sans GPU, les noms globaux des fichiers
+  patchés, l'import ajouté et les attributs utilisés par le patch, et exécute `_build_loop`
+  sur des configs dense, MoE et PP=2.
+* **Coût : plafond de 0,20 $**, compté tel quel par le garde-fou. Montant réel : tableau de
+  bord Modal.
 
 ### Hypothèses
 
@@ -128,7 +178,7 @@ Chaque lancement refuse de partir si `dépensé + plafond > --budget-usd` (25 $ 
 50 $ au maximum). La dépense vient des `logs/*/cost.json` : ne pas les supprimer, et ne pas
 lancer deux runs depuis deux copies du dépôt. Un run en échec compte pour son plafond.
 
-### Commandes (aucune n'a été lancée)
+### Commandes (seule `parity` a été lancée, deux fois, sans succès)
 
 ```bash
 python scripts/estimate_costs.py                       # gratuit

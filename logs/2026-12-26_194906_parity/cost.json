@@ -1,0 +1,11 @@
+{
+  "where": "modal",
+  "gpu": "L4",
+  "cpu_cores": 4.0,
+  "memory_gib": 24.0,
+  "expected_usd": 0.280512,
+  "ceiling_usd": 0.561024,
+  "timeout_s": 1800,
+  "status": "failed: InternalFailure",
+  "actual_usd": null
+}

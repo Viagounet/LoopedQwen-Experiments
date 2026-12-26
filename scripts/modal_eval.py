@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import sys
+import uuid
 from pathlib import Path
 
 import modal
@@ -22,6 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))  # so add_local_python_source can find looped_qwen
 
 from looped_qwen import versions  # noqa: E402
+from looped_qwen.modal_common import claim_attempt, launch  # noqa: E402
 
 CPU_CORES, MEMORY_GIB = 4.0, 16.0
 APP_NAME = "looped-qwen-eval"
@@ -36,12 +38,13 @@ image = (
     .add_local_python_source("looped_qwen")  # reuse the package code as-is
 )
 hf_cache = modal.Volume.from_name("looped-qwen-hf-cache", create_if_missing=True)
+attempts = modal.Dict.from_name("looped-qwen-attempts", create_if_missing=True)
 app = modal.App(APP_NAME, image=image)
 
 
 @app.function(
     gpu="L4", cpu=CPU_CORES, memory=int(MEMORY_GIB * 1024), timeout=DEFAULT_TIMEOUT_MIN * 60, retries=0,
-    volumes={CACHE_DIR: hf_cache},
+    max_containers=1, volumes={CACHE_DIR: hf_cache},
 )
 def run_eval(
     model_id: str,
@@ -51,8 +54,10 @@ def run_eval(
     alphas: list[float],
     max_length: int,
     max_chunks: int | None,
+    token: str,
 ) -> dict:
     """Load the model on the GPU and run baseline + grid; returns the packed report."""
+    claim_attempt(attempts, token)
     import time
 
     import torch
@@ -98,7 +103,6 @@ def main(
     budget_usd: float = 25.0,
 ) -> None:
     from looped_qwen.grid import build_grid  # torch-free: runs on the local client
-    from looped_qwen.modal_common import launch
 
     if gpu not in ALLOWED_GPUS:
         raise SystemExit(f"--gpu must be one of {ALLOWED_GPUS} (budget guard), got {gpu!r}")
@@ -114,7 +118,7 @@ def main(
         "max_length": max_length, "max_chunks": max_chunks,
     }
     logger = launch(
-        lambda: fn.remote(model_id, text, win, its, als, max_length, max_chunks or None), name, settings, gpu,
-        15 * 60, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd,
+        lambda: fn.remote(model_id, text, win, its, als, max_length, max_chunks or None, uuid.uuid4().hex),
+        name, settings, gpu, 15 * 60, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd,
     )
     print((logger.dir / "notes.md").read_text(encoding="utf-8"))

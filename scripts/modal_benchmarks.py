@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import sys
 import time
+import uuid
 from pathlib import Path
 
 import modal
@@ -26,11 +27,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if (REPO_ROOT / "src").is_dir():
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from looped_qwen.modal_common import launch, looped_image  # noqa: E402
+from looped_qwen.modal_common import claim_attempt, launch, looped_image # noqa: E402
 
 CACHE_DIR = "/cache"
 RUNS_DIR = "/runs"
-CPU_CORES, MEMORY_GIB = 4.0, 24.0
+# Memory is a request, not a limit; Modal bills the larger of the request and the usage.
+CPU_CORES, MEMORY_GIB = 4.0, 32.0
 DEFAULT_MODEL = "Qwen/Qwen3.5-2B-Base"
 DEFAULT_CONFIGS = "baseline-cache,baseline-nocache,12-15:2:0.5,12-15:3:0.5"
 
@@ -38,6 +40,7 @@ DEFAULT_CONFIGS = "baseline-cache,baseline-nocache,12-15:2:0.5,12-15:3:0.5"
 image = looped_image(modal, REPO_ROOT, CACHE_DIR).add_local_python_source("looped_qwen")
 hf_cache = modal.Volume.from_name("looped-qwen-hf-cache", create_if_missing=True)
 runs = modal.Volume.from_name("looped-qwen-runs", create_if_missing=True)
+attempts = modal.Dict.from_name("looped-qwen-attempts", create_if_missing=True)
 app = modal.App("looped-qwen-benchmarks", image=image)
 remote = app.function(
     gpu="L4", cpu=CPU_CORES, memory=int(MEMORY_GIB * 1024), timeout=30 * 60, retries=0, max_containers=1,
@@ -66,7 +69,8 @@ def _download(model_id: str) -> str:
 
 
 @remote
-def run_bench(name: str, plan: dict, max_seconds: float) -> dict:
+def run_bench(name: str, plan: dict, max_seconds: float, token: str) -> dict:
+    claim_attempt(attempts, token)
     from looped_qwen.bench_runner import run_plan
     from looped_qwen.logging_utils import RunLogger
 
@@ -78,7 +82,8 @@ def run_bench(name: str, plan: dict, max_seconds: float) -> dict:
 
 
 @remote
-def run_speed_grid(name: str, settings: dict, max_seconds: float) -> dict:
+def run_speed_grid(name: str, settings: dict, max_seconds: float, token: str) -> dict:
+    claim_attempt(attempts, token)
     from looped_qwen.bench_runner import parse_config
     from looped_qwen.logging_utils import RunLogger
     from looped_qwen.speed import Grid, run_speed
@@ -95,8 +100,12 @@ def run_speed_grid(name: str, settings: dict, max_seconds: float) -> dict:
 
 
 @remote
-def run_parity(name: str, settings: dict) -> dict:
-    """SGLang greedy decoding rescored by HF; the unmodified model calibrates the tolerance."""
+def run_parity(name: str, settings: dict, token: str) -> dict:
+    """SGLang greedy decoding rescored by HF; the unmodified model calibrates the tolerance.
+
+    One model in memory at a time: each engine is shut down before the next, HF comes last.
+    """
+    claim_attempt(attempts, token)
     from looped_qwen.benchmarks import BENCHMARKS, load_examples
     from looped_qwen.bench_runner import parse_config
     from looped_qwen.config import LoopConfig
@@ -104,7 +113,7 @@ def run_parity(name: str, settings: dict) -> dict:
     from looped_qwen.logging_utils import RunLogger
     from looped_qwen.looped import LoopedQwen
     from looped_qwen.parity import compare_logprobs, token_logprobs, verdict
-    from looped_qwen.sglang_backend import engine_kwargs, greedy_with_logprobs, open_engine
+    from looped_qwen.sglang_backend import engine_kwargs, greedy_with_logprobs, open_engine, peak_host_memory_gib
     from transformers import AutoTokenizer
 
     start = time.monotonic()
@@ -119,6 +128,8 @@ def run_parity(name: str, settings: dict) -> dict:
     for config in configs:
         with open_engine(**engine_kwargs(path, config.loop, cuda_graph=settings["cuda_graph"])) as engine:
             decoded[config.label] = greedy_with_logprobs(engine, prompts, settings["new_tokens"])
+        logger.log_metrics({"kind": "host_memory", "after": config.label, **peak_host_memory_gib()})
+        runs.commit()  # keeps the trace of a run that dies later
 
     model, _ = load_model_and_tokenizer(path, "bfloat16", "cuda")
     wrapper = LoopedQwen(model, LoopConfig(0, 4, 1, 1.0), collect_stats=False)
@@ -133,6 +144,7 @@ def run_parity(name: str, settings: dict) -> dict:
                                    "text": tokenizer.decode(row["token_ids"][row["prompt_tokens"]:])})
         results[config.label] = verdict(rows)
         logger.log_metrics({"kind": "parity_verdict", "config": config.label, **results[config.label]})
+    logger.log_metrics({"kind": "host_memory", "after": "hf", **peak_host_memory_gib()})
     lines = ["## SGLang vs HF, mean |log-prob difference|", "", "| config | prefill | decode | ok |", "|---|---|---|---|"]
     lines += [f"| {c} | {v['prefill_mean']:.4f} | {v['decode_mean']:.4f} | {v['ok']} |" for c, v in results.items()]
     logger.note("\n".join(lines))
@@ -160,7 +172,7 @@ def bench(
     print(describe_plan(plan, gpu))
     # Stop between batches early enough to draw the figures before the hard timeout.
     max_seconds = max(60.0, timeout_minutes * 60 - 300.0)
-    launch(lambda: _gpu(run_bench, gpu, timeout_minutes).remote(name, plan, max_seconds), name, plan, gpu,
+    launch(lambda: _gpu(run_bench, gpu, timeout_minutes).remote(name, plan, max_seconds, uuid.uuid4().hex), name, plan, gpu,
            total_seconds(plan, gpu), timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)
 
 
@@ -179,17 +191,17 @@ def speed(
         "new_tokens": new_tokens, "repeats": repeats, "seed": seed, "max_positions": max_positions,
     }
     max_seconds = max(60.0, timeout_minutes * 60 - 300.0)
-    launch(lambda: _gpu(run_speed_grid, gpu, timeout_minutes).remote(name, settings, max_seconds), name, settings, gpu,
-           SPEED_RUN_SECONDS, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)
+    launch(lambda: _gpu(run_speed_grid, gpu, timeout_minutes).remote(name, settings, max_seconds, uuid.uuid4().hex),
+           name, settings, gpu, SPEED_RUN_SECONDS, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)
 
 
 @app.local_entrypoint()
 def parity(
     name: str = "parity", configs: str = "baseline-cache,12-15:2:1.0,12-15:2:0.5,12-15:3:0.5", n: int = 16,
     new_tokens: int = 64, seed: int = 0, cuda_graph: bool = True, gpu: str = "L4", model_id: str = DEFAULT_MODEL,
-    timeout_minutes: int = 30, budget_usd: float = 25.0,
+    timeout_minutes: int = 20, budget_usd: float = 25.0,
 ) -> None:
     settings = {"model_id": model_id, "configs": _csv(configs), "n": n, "new_tokens": new_tokens, "seed": seed,
                 "cuda_graph": cuda_graph}
-    launch(lambda: _gpu(run_parity, gpu, timeout_minutes).remote(name, settings), name, settings, gpu,
-           15 * 60, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)
+    launch(lambda: _gpu(run_parity, gpu, timeout_minutes).remote(name, settings, uuid.uuid4().hex), name, settings,
+           gpu, 15 * 60, timeout_minutes, CPU_CORES, MEMORY_GIB, budget_usd=budget_usd)

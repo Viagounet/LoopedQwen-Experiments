@@ -12,7 +12,7 @@ from .bench_plan import make_plan, total_seconds
 from .costs import BUDGET_TOTAL_USD, CREDITS_NOW_USD, SPEED_RUN_SECONDS, CostEstimate, estimate, grpo_run_seconds
 
 LOOPED = ["12-15:2:0.5", "12-15:3:0.5"]
-BENCH = {"cpu_cores": 4.0, "memory_gib": 24.0}  # as in scripts/modal_benchmarks.py
+BENCH = {"cpu_cores": 4.0, "memory_gib": 32.0}  # as in scripts/modal_benchmarks.py
 GRPO = {"cpu_cores": 8.0, "memory_gib": 64.0}  # as in scripts/modal_verl_grpo.py
 
 
@@ -42,7 +42,7 @@ def campaign() -> list[PlannedRun]:
 
     return [
         run(1, "perplexity", "real model, K=1 parity, loop grid", "L4", 900, 30, BENCH),
-        run(1, "parity", "SGLang log-probs vs HF", "L4", 900, 30, BENCH),
+        run(1, "parity", "SGLang log-probs vs HF", "L4", 900, 20, BENCH),
         run(1, "speed", "HF / SGLang / training speed", "L4", SPEED_RUN_SECONDS, 60, BENCH),
         run(1, "bench-hf-check", "HF end-to-end check, GSM8K n=16", "L4", hf_check, 45, BENCH),
         run(1, "bench-sglang", "3 benchmarks, n=200/100/100", "L4", main, 60, BENCH),

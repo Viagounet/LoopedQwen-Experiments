@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import pickle
+import signal
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +18,9 @@ from fake_qwen import FakeForCausalLM, reference_looped_hidden
 from looped_qwen import LoopConfig, LoopedQwen
 from looped_qwen.generate import GenerationSettings, generate_cached, generate_recompute, left_pad, sample_next
 from looped_qwen.parity import compare_logprobs, token_logprobs, verdict
-from looped_qwen.sglang_backend import engine_kwargs, generate_sglang, greedy_with_logprobs
+from looped_qwen.sglang_backend import (
+    KERNEL_BACKENDS, engine_kwargs, generate_sglang, greedy_with_logprobs, open_engine, peak_host_memory_gib,
+)
 
 LOOP = LoopConfig(4, 4, iterations=2, alpha=0.5)
 PROMPTS = [[1, 2, 3, 4], [9, 8, 7, 6], [5, 5, 5, 5]]
@@ -182,3 +189,35 @@ def test_engine_arguments() -> None:
     assert json.loads(looped["json_model_override_args"])["text_config"]["num_hidden_layers"] == 32
     assert looped["disable_radix_cache"] is True
     assert engine_kwargs("m")["json_model_override_args"] == "{}"
+
+
+def test_parity_and_grpo_use_the_same_kernels_without_flashinfer() -> None:
+    assert KERNEL_BACKENDS.items() <= engine_kwargs("m").items() and "flashinfer" not in KERNEL_BACKENDS.values()
+    config = (Path(__file__).resolve().parents[1] / "configs/verl_grpo_gsm8k.yaml").read_text()
+    for name, value in KERNEL_BACKENDS.items():
+        assert f"        {name}: {value}\n" in config
+
+
+def test_engine_failure_raises_instead_of_killing_the_container(monkeypatch) -> None:
+    killed = []
+    utils = SimpleNamespace(kill_process_tree=lambda pid, include_parent: killed.append((pid, include_parent)))
+    for name, module in (("sglang", SimpleNamespace()), ("sglang.srt", SimpleNamespace()), ("sglang.srt.utils", utils)):
+        monkeypatch.setitem(sys.modules, name, module)
+    handler = pickle.loads(pickle.dumps(engine_kwargs("m")["custom_sigquit_handler"]))  # sent to spawned processes
+    previous = signal.signal(signal.SIGQUIT, handler)
+    try:
+        with pytest.raises(RuntimeError, match="failed during start-up"):
+            signal.raise_signal(signal.SIGQUIT)
+    finally:
+        signal.signal(signal.SIGQUIT, previous)
+    assert killed == [(os.getpid(), False)]
+
+
+def test_engine_is_shut_down_after_an_error(monkeypatch) -> None:
+    closed = []
+    engine = SimpleNamespace(shutdown=lambda: closed.append(True))
+    monkeypatch.setitem(sys.modules, "sglang", SimpleNamespace(Engine=lambda **_: engine))
+    with pytest.raises(ValueError):
+        with open_engine():
+            raise ValueError
+    assert closed == [True] and peak_host_memory_gib()["self_gib"] > 0
