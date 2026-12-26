@@ -3,9 +3,11 @@
 Transformer **Qwen3.5-2B** en *looped transformer* (profondeur récurrente) en réappliquant
 un bloc de couches existant plusieurs fois — **premier test sans entraînement**.
 
-> **État : prototype, aucun résultat.** Forward bouclé, benchmarks, mesures de vitesse et
-> GRPO (verl + SGLang patché) sont écrits et testés sur CPU avec de faux modèles. Rien n'a
-> encore tourné sur le vrai Qwen3.5-2B ni sur GPU.
+> **État au 2026-12-26 au soir : parité GPU et vitesse validées, benchmarks en cours.**
+> SGLang patché contre HF : écarts moyens de logits ≈ 0,011/0,004 (baseline et K=2, α=0,5).
+> Génération SGLang batch 32 : 543 tok/s baseline, 469 K=2 (−14 %), 419 K=3 (−23 %).
+> GRPO verl + SGLang écrit, pas encore lancé. Synthèse : [`LESSONS.md`](LESSONS.md),
+> chronologie : [`docs/journal.md`](docs/journal.md), détail : `logs/<run>/`.
 
 ## Idée
 
@@ -24,6 +26,8 @@ h <- h + alpha * (F(h) - h)        # F = un passage dans les 4 couches de la fen
 
 Documentation :
 
+* [`LESSONS.md`](LESSONS.md) : grandes leçons, synthèse unique ;
+* [`docs/journal.md`](docs/journal.md) : chronologie du projet ;
 * [`docs/design.md`](docs/design.md) : choix de design et risques de la boucle ;
 * [`docs/benchmarks_grpo.md`](docs/benchmarks_grpo.md) : protocole, tailles, coûts, commandes ;
 * [`docs/verl_sglang.md`](docs/verl_sglang.md) : patch SGLang, plugin verl, étapes de validation.

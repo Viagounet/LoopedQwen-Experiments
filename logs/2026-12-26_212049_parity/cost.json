@@ -6,6 +6,9 @@
   "expected_usd": 0.296496,
   "ceiling_usd": 0.39532799999999996,
   "timeout_s": 1200,
-  "status": "launched",
-  "actual_usd": null
+  "status": "finished",
+  "container_seconds": 295.455295364,
+  "client_seconds": 310.2850512379998,
+  "actual_usd": 0.09733479250471615,
+  "note": "computed from the time inside the function; image build and container start are not included, the Modal dashboard is authoritative"
 }

@@ -1,0 +1,28 @@
+{
+  "model_id": "Qwen/Qwen3.5-2B-Base",
+  "engines": [
+    "hf",
+    "train",
+    "sglang"
+  ],
+  "configs": [
+    "baseline-cache",
+    "baseline-nocache",
+    "12-15:2:0.5",
+    "12-15:3:0.5"
+  ],
+  "batch_sizes": [
+    1,
+    8,
+    32
+  ],
+  "prompt_lengths": [
+    128,
+    512,
+    1024
+  ],
+  "new_tokens": 32,
+  "repeats": 3,
+  "seed": 0,
+  "max_positions": 150000
+}

@@ -1,0 +1,13 @@
+{"kind": "host_memory", "after": "baseline-cache", "self_gib": 4.980472564697266, "largest_child_gib": 4.667510986328125}
+{"kind": "host_memory", "after": "L12-15_K2_a0.5", "self_gib": 5.127525329589844, "largest_child_gib": 9.07979965209961}
+{"kind": "parity", "config": "baseline-cache", "id": "gsm8k-82", "prefill_mean": 0.010509118253256063, "prefill_max": 0.16185307502746582, "decode_mean": 0.0022520988471796954, "decode_max": 0.04769635200500488, "decode_tokens": 64}
+{"kind": "parity", "config": "baseline-cache", "id": "gsm8k-530", "prefill_mean": 0.01173296724255982, "prefill_max": 0.1293962001800537, "decode_mean": 0.00643874454874549, "decode_max": 0.08174091577529907, "decode_tokens": 64}
+{"kind": "parity", "config": "baseline-cache", "id": "gsm8k-788", "prefill_mean": 0.010520946951891787, "prefill_max": 0.1293962001800537, "decode_mean": 0.005673565288418558, "decode_max": 0.057405322790145874, "decode_tokens": 64}
+{"kind": "parity", "config": "baseline-cache", "id": "gsm8k-861", "prefill_mean": 0.012046863776501784, "prefill_max": 0.1293962001800537, "decode_mean": 0.0034567101410516443, "decode_max": 0.09483355283737183, "decode_tokens": 64}
+{"kind": "parity_verdict", "config": "baseline-cache", "ok": true, "prefill_mean": 0.011202474056052365, "decode_mean": 0.004455279706348847, "mean_tolerance": 0.05}
+{"kind": "parity", "config": "L12-15_K2_a0.5", "id": "gsm8k-82", "prefill_mean": 0.009901059806696406, "prefill_max": 0.15478754043579102, "decode_mean": 0.001878631811678133, "decode_max": 0.02657364308834076, "decode_tokens": 64}
+{"kind": "parity", "config": "L12-15_K2_a0.5", "id": "gsm8k-530", "prefill_mean": 0.012033763290919108, "prefill_max": 0.15478754043579102, "decode_mean": 0.006286376389425641, "decode_max": 0.06878620386123657, "decode_tokens": 64}
+{"kind": "parity", "config": "L12-15_K2_a0.5", "id": "gsm8k-788", "prefill_mean": 0.01083299104868957, "prefill_max": 0.15478754043579102, "decode_mean": 0.004074559891307672, "decode_max": 0.07906180620193481, "decode_tokens": 64}
+{"kind": "parity", "config": "L12-15_K2_a0.5", "id": "gsm8k-861", "prefill_mean": 0.011474456028695665, "prefill_max": 0.15478754043579102, "decode_mean": 0.004393815351363628, "decode_max": 0.07827913761138916, "decode_tokens": 64}
+{"kind": "parity_verdict", "config": "L12-15_K2_a0.5", "ok": true, "prefill_mean": 0.011060567543750188, "decode_mean": 0.0041583458609437685, "mean_tolerance": 0.05}
+{"kind": "host_memory", "after": "hf", "self_gib": 10.434669494628906, "largest_child_gib": 10.434669494628906}
