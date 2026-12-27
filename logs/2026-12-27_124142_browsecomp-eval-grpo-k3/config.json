@@ -1,0 +1,13 @@
+{
+  "model_id": "/runs/2026-12-27_115921_grpo-browsecomp-pilot-k3/checkpoints/global_step_15/actor/huggingface",
+  "config": "8-11:3:0.5",
+  "n": 230,
+  "max_searches": 4,
+  "top_k": 3,
+  "snippet_chars": 700,
+  "max_new_tokens": 256,
+  "context_length": 8192,
+  "split": "eval",
+  "seed": 0,
+  "canary_given": true
+}

@@ -100,10 +100,10 @@ def recover_run(
         _recover_one(volume, run, target, checkpoints)
         logger = RunLogger.open(target)
         if (target / "verl").is_dir() and not any(logger.figures_dir.glob("*.png")):
-            from .verl_run import import_verl_logs
+            from .verl_run import import_verl_logs, report_options
 
             for filename in ("metrics.jsonl", "generations.jsonl"):
                 (target / filename).touch()
-            import_verl_logs(logger, target / "verl")
+            import_verl_logs(logger, target / "verl", **report_options(target))
         targets.append(target)
     return targets

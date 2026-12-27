@@ -141,3 +141,37 @@ le détail chiffré dans `logs/<run>/`.
   qui parle. Figures : `logs/comparison/reward-grpo-8-11.png`,
   `logs/comparison/bench-grpo-8-11-n500.png`,
   `logs/comparison/grpo-8-11-vs-temoin-n500.png`.
+
+## 2026-12-27 matin — BrowseComp-Plus agentique, baseline K3
+
+- Demande d'Ismaël : GRPO agentique BrowseComp-Plus, tool search BM25,
+  récompense à la Search-R1, K=3, tool calling natif Qwen (pas <search>).
+- Faisabilité : dataset Tevatron/browsecomp-plus (MIT, 830 questions,
+  obfusqué XOR, canary public officiel), corpus
+  Tevatron/browsecomp-plus-corpus (100 195 docs). BM25 tantivy sur corpus
+  complet : download 12 s, index 60 s dans le container. Le papier rapporte
+  BM25 recall@5 évidence 1,2 % et Search-R1+BM25 3,86 % d'accuracy.
+- Baseline sans entraînement (`logs/2026-12-27_092438_browsecomp-agent-k3-n100/`,
+  checkpoint GRPO K2 évalué K3 α=0,5 fenêtre 8–11, n=100, max 4 recherches,
+  top-3 snippets 700 car., température 0, coût réel 0,11 $) :
+  EM **2,0 %** [0,6 ; 7,0], F1 0,044, format Final answer spontané 0 %,
+  réponses forcées 99 %, recherches moyennes 3,96, answer_in_snippets
+  6 %, answer_in_docs 20 %. Le modèle utilise le tool natif mais épuise
+  ses recherches sans conclure.
+- Décision : pas de pilote GRPO lancé ce matin. Signal EM trop sparse
+  (groupes uniformes à 0), intégration verl tool_agent (présente au commit
+  épinglé, avec parser Qwen3 et exemple search) non testée avec notre patch,
+  trajectoires ~2 900 tokens de prompt : 20 steps estimés 2,5–5 $, au-delà
+  du pilote ≤3 $ visé vu les crédits restants. Plan chiffré et récompense
+  dense proposée dans docs/browsecomp-agentique.md. Attention contamination :
+  entraîner sur les 830 questions puis évaluer dessus n'est pas un score
+  BrowseComp-Plus ; split train/éval disjoint indispensable.
+
+## 2026-12-27 — BrowseComp-Plus GRPO agentique, récompense dense
+
+Snippets centrés requête + récompense dense implémentés (Claude Code Sonnet, tests verts).
+Smoke verl tool_agent 2 steps OK (0,72 $ réel, après échecs canary). Pilote 15 steps
+full FT K3 α=0,5 (2,50 $) : reward train −0,048 → 0,174. Éval split 230 avant→après :
+EM 0,9→1,3 % (ns), format 1,7→81,3 %, forcées 97,4→9,1 %, recherches 3,93→1,43,
+answer_in_docs 17,0→13,5 %, reward −0,030→0,133. Le modèle apprend à conclure,
+pas encore à mieux chercher. Suite : LoRA (consigne Ismaël), non lancé.

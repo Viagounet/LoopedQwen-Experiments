@@ -207,3 +207,19 @@ Rapport complet : [`docs/rapport-nuit-2026-12-27.md`](docs/rapport-nuit-2026-12-
 - Chaque lancement Modal est refusé si son plafond dépasse le budget
   restant ; les coûts réels sont très inférieurs aux plafonds
   (parité 0,10 $, vitesse 0,47 $).
+- **BrowseComp-Plus + BM25 + 2B : le goulot est le retriever et la
+  conclusion, pas le format tool.** Baseline agentique K3 (tool natif Qwen,
+  corpus complet tantivy, n=100) : EM 2 %, answer_in_docs 20 % mais
+  answer_in_snippets 6 % (snippets = début de docs de ~5 000 mots),
+  99 % de réponses forcées après 4 recherches. Un GRPO à récompense EM
+  seule n'a presque aucun signal ; il faut une récompense dense
+  (F1 + answer-in-docs + format) et des snippets centrés sur les termes
+  de la requête avant d'entraîner.
+- **Récompense dense BrowseComp : elle apprend à conclure avant d'apprendre
+  à chercher.** Pilote GRPO agentique 15 steps K3 (snippets centrés,
+  EM + 0,5 F1 + 0,2 answer_in_docs + 0,1 format − pénalité recherches) :
+  reward train −0,048 → 0,174 ; éval 230 : format 1,7 % → 81,3 %,
+  recherches 3,93 → 1,43, answer_in_docs 17,0 % → 13,5 %, EM 0,9 % → 1,3 %
+  (non significatif). La pénalité par recherche + le bonus format dominent
+  le signal faible answer_in_docs : adoucir la pénalité ou renforcer le
+  bonus retrieval au prochain run. Suite en LoRA (consigne Ismaël 2026-12-27).

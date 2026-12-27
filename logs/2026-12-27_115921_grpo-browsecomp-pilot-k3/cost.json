@@ -1,0 +1,14 @@
+{
+  "where": "modal",
+  "gpu": "A100-80GB",
+  "cpu_cores": 8.0,
+  "memory_gib": 64.0,
+  "expected_usd": 2.23623,
+  "ceiling_usd": 4.47246,
+  "timeout_s": 4500,
+  "status": "finished",
+  "container_seconds": 2517.41304106,
+  "client_seconds": 2531.262775085,
+  "actual_usd": 2.502006473248713,
+  "note": "computed from the time inside the function; image build and container start are not included, the Modal dashboard is authoritative"
+}

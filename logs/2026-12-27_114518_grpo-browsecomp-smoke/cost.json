@@ -1,0 +1,11 @@
+{
+  "where": "modal",
+  "gpu": "A100-80GB",
+  "cpu_cores": 8.0,
+  "memory_gib": 64.0,
+  "expected_usd": 1.0733903999999999,
+  "ceiling_usd": 2.385312,
+  "timeout_s": 2400,
+  "status": "failed: CalledProcessError",
+  "actual_usd": null
+}

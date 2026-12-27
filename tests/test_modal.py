@@ -164,6 +164,8 @@ def _only_run(tmp_path) -> dict:
         ("modal_verl_grpo", "main", "run_grpo", {"loop": "baseline"}),
         ("modal_sft", "main", "run_sft", {}),
         ("modal_sft", "main", "run_sft", {"loop": "baseline", "window": "12-15"}),
+        ("modal_browsecomp", "agent", "run_agent_eval", {"split": "eval", "n": 230}),
+        ("modal_browsecomp_grpo", "main", "run_grpo", {}),
     ],
 )
 def test_entrypoints_go_through_the_budget_guard(load_script, tmp_path, script, entrypoint, function, arguments) -> None:
@@ -244,6 +246,7 @@ def test_a_launch_runs_at_most_twice() -> None:  # one restart allowed: Modal pr
         ("modal_eval", ["run_eval"]),
         ("modal_verl_grpo", ["run_grpo"]),
         ("modal_sft", ["run_sft"]),
+        ("modal_browsecomp_grpo", ["run_grpo"]),
     ],
 )
 def test_every_remote_function_claims_its_attempt_first(load_script, monkeypatch, tmp_path, script, functions) -> None:

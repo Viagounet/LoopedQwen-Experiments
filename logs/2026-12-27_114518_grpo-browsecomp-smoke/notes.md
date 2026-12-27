@@ -1,0 +1,3 @@
+# grpo-browsecomp-smoke
+
+**Remote call: failed**, `CalledProcessError: Command '['/usr/local/bin/python', '-c', "import json, os, sys; from huggingface_hub import snapshot_download; from looped_qwen.verl_run import prepare_browsecomp; train, val = prepare_browsecomp(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), os.environ.get('LOOPED_QWEN_CANARY', '')); model = sys.argv[5] if os.path.isdir(sys.argv[5]) else snapshot_download(sys.argv[5]); print(json.dumps([str(train), str(val), model]))", '/tmp/verl-g7yfhizh/data', '/tmp/verl-g7yfhizh/bm25', '64', '0', '/tmp/verl-g7yfhizh/model']' returned non-zero exit status 1.`. What the run wrote is on the volume: `python scripts/recover_run.py 2026-12-27_114518_grpo-browsecomp-smoke`.

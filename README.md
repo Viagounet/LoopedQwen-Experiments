@@ -176,3 +176,9 @@ scripts/
 tests/                 faux modèles + tests pytest (CPU)
 docs/                  design, protocole et coûts, SGLang / verl
 ```
+
+Note sur le contenu Git : les figures PNG (`logs/**/figures/`, `logs/comparison/`)
+et les `generations.jsonl` volumineux ne sont pas versionnés (push par connecteur
+limité au texte UTF-8) ; les figures sont régénérables depuis les `metrics.jsonl`
+versionnés. Les générations BrowseComp-Plus sont en outre exclues car elles
+contiennent les questions/réponses déchiffrées d'un dataset obfusqué avec canary.

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import random
 import shutil
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Sequence, Union
 
 from .benchmarks import GSM8K_SHOTS, extract_gsm8k
+from .browsecomp import (
+    BM25Index, corpus_documents, download_corpus, initial_messages, load_question_rows, readable_examples, split_rows,
+)
 from .config import LoopConfig
 from .logging_utils import RunLogger, append_bytes, read_jsonl
 from .verl_plugin import LOOP_ENV, loop_to_json, sglang_text_config_override
@@ -15,6 +19,11 @@ from .verl_plugin import LOOP_ENV, loop_to_json, sglang_text_config_override
 PathLike = Union[str, Path]
 CONFIG_NAME = "verl_grpo_gsm8k"
 DATA_SOURCE = "openai/gsm8k"
+BROWSECOMP_CONFIG_NAME = "verl_grpo_browsecomp"
+BROWSECOMP_TOOL_CONFIG = "browsecomp_search_tool.yaml"
+BROWSECOMP_DATA_SOURCE = "browsecomp-plus"
+#: Four searches and one answer: ``multi_turn.max_assistant_turns`` of the config, minus one.
+BROWSECOMP_MAX_SEARCHES = 4
 
 #: Phases of a step, in verl's timer names. The rule-based reward is computed inside `gen`
 #: (its mean time per sample is `timing_s/agent_loop/compute_score/mean`).
@@ -77,6 +86,56 @@ def write_gsm8k_parquet(directory: PathLike, val_size: int, seed: int = 0) -> tu
     return paths
 
 
+def browsecomp_row(example: Mapping[str, str], split: str, index: int) -> dict[str, Any]:
+    """One verl example of the agentic task: the messages of the evaluation, the gold for the tool."""
+    return {
+        "data_source": BROWSECOMP_DATA_SOURCE,
+        "agent_name": "tool_agent",
+        "prompt": initial_messages(example["question"], BROWSECOMP_MAX_SEARCHES),
+        "ability": "agentic_search",
+        "reward_model": {"style": "rule", "ground_truth": example["answer"]},
+        "extra_info": {
+            "split": split, "index": index, "id": example["id"], "need_tools_kwargs": True,
+            "tools_kwargs": {"search": {"create_kwargs": {"ground_truth": example["answer"]}}},
+        },
+    }
+
+
+def write_browsecomp_parquet(
+    directory: PathLike, rows: Sequence[Mapping[str, Any]], val_size: int, seed: int = 0, canary: str = ""
+) -> tuple[Path, Path]:
+    """Training questions of the fixed split, ``val_size`` of them held out for verl's validation.
+
+    ``rows`` are all the questions: the evaluation side is dropped here and never written. The
+    files hold decrypted text: keep them on the container's disk.
+    """
+    from datasets import Dataset
+
+    examples = readable_examples(split_rows(rows)[0], canary)
+    if not 0 < val_size < len(examples):
+        raise ValueError(f"val_size must be in (0, {len(examples)})")
+    random.Random(seed).shuffle(examples)
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    paths = directory / "train.parquet", directory / "val.parquet"
+    for path, split, part in zip(paths, ("train", "val"), (examples[val_size:], examples[:val_size])):
+        Dataset.from_list([browsecomp_row(e, split, i) for i, e in enumerate(part)]).to_parquet(str(path))
+    return paths
+
+
+def prepare_browsecomp(
+    data_dir: PathLike, index_dir: PathLike, val_size: int, seed: int = 0, canary: str = ""
+) -> tuple[Path, Path]:
+    """Parquet files and on-disk BM25 index of the agentic run, before verl starts.
+
+    The corpus goes to the Hub cache (``HF_HOME``); ``index_dir`` is for the container's disk.
+    """
+    paths = write_browsecomp_parquet(data_dir, load_question_rows(), val_size, seed, canary)
+    Path(index_dir).mkdir(parents=True, exist_ok=True)
+    BM25Index(corpus_documents(download_corpus()), path=str(index_dir))
+    return paths
+
+
 # --- launch ---------------------------------------------------------------------------------
 
 
@@ -99,8 +158,13 @@ def build_command(
     seed: int = 0,
     overrides: Sequence[str] = (),
     python: str = "python",
+    config_name: str = CONFIG_NAME,
+    reward_file: str = "grpo.py",
+    tool_config: Optional[str] = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Command and extra environment; ``loop=None`` trains the unmodified model.
+
+    The defaults are the GSM8K run. ``tool_config`` names a tool file of ``config_dir``.
 
     verl writes under ``run_dir``. ``save_model`` keeps the weights at mid-run and at the end.
     """
@@ -114,13 +178,16 @@ def build_command(
         f"actor_rollout_ref.model.path={_quoted(model_path)}",
         f"data.train_files={_quoted(str(train_file))}",
         f"data.val_files={_quoted(str(val_file))}",
-        f"reward.custom_reward_function.path={_quoted(str(package / 'grpo.py'))}",
+        f"reward.custom_reward_function.path={_quoted(str(package / reward_file))}",
         f"data.seed={seed}",
         f"trainer.total_training_steps={steps}",
         f"trainer.rollout_data_dir={_quoted(str(run_dir / 'verl' / 'rollouts'))}",
         f"trainer.validation_data_dir={_quoted(str(run_dir / 'verl' / 'validation'))}",
         f"trainer.default_local_dir={_quoted(str(run_dir / 'checkpoints'))}",
     ]
+    if tool_config:
+        path = Path(config_dir).resolve() / tool_config
+        arguments.append(f"actor_rollout_ref.rollout.multi_turn.tool_config_path={_quoted(str(path))}")
     env = {
         "VERL_FILE_LOGGER_PATH": str(run_dir / "verl" / "metrics.jsonl"),
         "PYTHONPATH": str(package.parent),
@@ -139,7 +206,7 @@ def build_command(
         env[LOOP_ENV] = loop_to_json(loop)
     command = [
         python, "-m", "verl.trainer.main_ppo", "--config-path", str(Path(config_dir).resolve()),
-        "--config-name", CONFIG_NAME, *arguments, *overrides,
+        "--config-name", config_name, *arguments, *overrides,
     ]
     return command, env
 
@@ -258,10 +325,13 @@ def _step_line(record: Mapping[str, Any]) -> str:
     return f"step {record['step']}: " + ", ".join(f"{k}={float(v):.4g}" for k, v in shown.items())
 
 
-def import_verl_logs(logger: RunLogger, verl_dir: PathLike) -> list[dict[str, Any]]:
+def import_verl_logs(
+    logger: RunLogger, verl_dir: PathLike, task: str = "GSM8K", examples: bool = True
+) -> list[dict[str, Any]]:
     """Import what a finished or interrupted verl run left in ``verl_dir``, then draw the figures.
 
-    Records already imported during the run are not repeated.
+    Records already imported during the run are not repeated. ``examples=False`` keeps samples
+    and gold answers out of the notes (they stay in ``generations.jsonl``).
     """
     VerlMirror(logger, verl_dir).sync_logs(final=True)
     metrics = logger.dir / "verl" / "metrics.jsonl"
@@ -270,19 +340,29 @@ def import_verl_logs(logger: RunLogger, verl_dir: PathLike) -> list[dict[str, An
         logger.note("verl logged no training step: no result.")
         return []
     samples = read_jsonl(logger.dir / "generations.jsonl", partial=True)
-    _report(logger, steps, [row for row in samples if row.get("phase") == "rollouts"])
+    rollouts = [row for row in samples if row.get("phase") == "rollouts"] if examples else []
+    _report(logger, steps, rollouts, task)
     return steps
 
 
-def _report(logger: RunLogger, steps: list[dict[str, Any]], rollouts: list[dict[str, Any]]) -> None:
+def report_options(run_dir: PathLike) -> dict[str, Any]:
+    """Options of :func:`import_verl_logs` for a run directory, from the ``task`` of its config."""
+    path = Path(run_dir) / "config.json"
+    config = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    if config.get("task") == BROWSECOMP_DATA_SOURCE:
+        return {"task": "BrowseComp-Plus", "examples": False}
+    return {}
+
+
+def _report(logger: RunLogger, steps: list[dict[str, Any]], rollouts: list[dict[str, Any]], task: str) -> None:
     from . import figures
 
     trained = [s for s in steps if s.get("timing_s/step") is not None]
-    figures.plot_training_curves(steps, logger.figure_path("training_curves"), CURVES, "GRPO on GSM8K")
+    figures.plot_training_curves(steps, logger.figure_path("training_curves"), CURVES, f"GRPO on {task}")
     validation = {k: k for s in steps for k in s if k.startswith("val-core/")}
     if validation:
         figures.plot_training_curves(
-            steps, logger.figure_path("validation"), dict(sorted(validation.items())[:6]), "Held-out GSM8K"
+            steps, logger.figure_path("validation"), dict(sorted(validation.items())[:6]), f"Held-out {task}"
         )
     if any(s.get(k) for s in trained for k in PHASES):
         figures.plot_step_phases(trained, logger.figure_path("step_phases"), PHASES, "Time per GRPO step, by phase")
