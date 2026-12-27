@@ -1,0 +1,12 @@
+{
+  "model_id": "/runs/2026-12-27_142507_grpo-hotpotqa-k3-lora/checkpoints/global_step_72/actor/huggingface",
+  "config": "8-11:3:0.5",
+  "n": 500,
+  "max_searches": 4,
+  "top_k": 3,
+  "snippet_chars": 700,
+  "max_new_tokens": 256,
+  "context_length": 8192,
+  "split": "eval",
+  "seed": 0
+}

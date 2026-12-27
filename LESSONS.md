@@ -223,3 +223,11 @@ Rapport complet : [`docs/rapport-nuit-2026-12-27.md`](docs/rapport-nuit-2026-12-
   (non significatif). La pénalité par recherche + le bonus format dominent
   le signal faible answer_in_docs : adoucir la pénalité ou renforcer le
   bonus retrieval au prochain run. Suite en LoRA (consigne Ismaël 2026-12-27).
+- **HotpotQA agentique LoRA : le GRPO améliore les deux bras, l'écart K3 préexiste.**
+  72 steps, reward F1 + 0,1·format, corpus BM25 483 690 paragraphes poolés du train,
+  éval n=500 tenue à l'écart : K3 EM 35,4→37,8 %, témoin 31,2→34,0 % ; diff-in-diff
+  −0,4 pt [−5,6 ; +4,8]. Format 60–75 % → 99,2 % des deux côtés. Même sans pénalité
+  de recherche, recherches 2,1 → 1,04 : F1 seul n'incite pas à vérifier un second saut.
+  LoRA rang 32 merge=true fonctionne avec le patch SGLang ; checkpoint exporté fusionné.
+  Un conteneur préempté repart de zéro dans un répertoire `-2` (checkpoints du premier
+  essai orphelins, coût du premier essai en plus du coût loggé).

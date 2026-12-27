@@ -38,7 +38,9 @@ SPEED_RUN_SECONDS = 2400.0
 TEXT_PARAMS = 1.8e9
 NUM_LAYERS = 24
 
-BUDGET_TOTAL_USD = 50.0
+#: Raised from 50 on 2026-12-27: +20 USD authorized by the user for the two HotpotQA GRPO
+#: runs (10 USD each, enforced by their timeout ceilings).
+BUDGET_TOTAL_USD = 70.0
 CREDITS_NOW_USD = 25.0
 
 

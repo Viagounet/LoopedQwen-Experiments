@@ -1,0 +1,559 @@
+{
+  "counter": "Qwen tokenizer (/tmp/qwen-tokenizer.json)",
+  "results": [
+    {
+      "run": "2026-12-27_142507_grpo-hotpotqa-k3-lora",
+      "kind": "train",
+      "trajectories": 4607,
+      "steps_logged": 72,
+      "tokens_per_trajectory": {
+        "system_and_tools": {
+          "mean": 330.0,
+          "total": 1520310.0,
+          "n": 4607
+        },
+        "user_question": {
+          "mean": 23.429129585413502,
+          "total": 107938.0,
+          "n": 4607
+        },
+        "templating": {
+          "mean": 12.0,
+          "total": 55284.0,
+          "n": 4607
+        },
+        "think": {
+          "mean": 252.51551986108097,
+          "total": 1163339.0,
+          "n": 4607
+        },
+        "tool_call_search": {
+          "mean": 48.11504232689386,
+          "total": 221666.0,
+          "n": 4607
+        },
+        "tool_call_other": {
+          "mean": 1.2546125461254614,
+          "total": 5780.0,
+          "n": 4607
+        },
+        "tool_response": {
+          "mean": 820.7078359018884,
+          "total": 3781001.0,
+          "n": 4607
+        },
+        "final_answer": {
+          "mean": 11.011287171695246,
+          "total": 50729.0,
+          "n": 4607
+        },
+        "other_assistant": {
+          "mean": 257.15693509876274,
+          "total": 1184722.0,
+          "n": 4607
+        }
+      },
+      "searches_per_trajectory": {
+        "mean": 1.5493813761667028,
+        "total": 7138.0,
+        "n": 4607
+      },
+      "hallucinated_tool_response_markers": 5989,
+      "prompt_length_mean": {
+        "mean": 367.43055555555554,
+        "total": 26455.0,
+        "n": 72
+      },
+      "response_length_mean": {
+        "mean": 1389.9077690972222,
+        "total": 100073.359375,
+        "n": 72
+      },
+      "turns_mean": {
+        "mean": 4.298177083333333,
+        "total": 309.46875,
+        "n": 72
+      },
+      "throughput_tokens_s": {
+        "mean": 1202.3150426796242,
+        "total": 86566.68307293294,
+        "n": 72
+      },
+      "timing_s_per_step": {
+        "timing_s/gen": {
+          "mean": 27.874438513430626,
+          "total": 2006.959572967005,
+          "n": 72
+        },
+        "timing_s/old_log_prob": {
+          "mean": 23.189812520652733,
+          "total": 1669.6665014869968,
+          "n": 72
+        },
+        "timing_s/adv": {
+          "mean": 0.0769156018194571,
+          "total": 5.537923331000911,
+          "n": 72
+        },
+        "timing_s/update_actor": {
+          "mean": 24.61304873191662,
+          "total": 1772.1395086979967,
+          "n": 72
+        },
+        "timing_s/update_weights": {
+          "mean": 16.629662172527794,
+          "total": 1197.3356764220011,
+          "n": 72
+        },
+        "timing_s/save_checkpoint": {
+          "mean": 21.027749664249882,
+          "total": 84.11099865699953,
+          "n": 4
+        },
+        "timing_s/step": {
+          "mean": 93.66300131524996,
+          "total": 6743.736094697997,
+          "n": 72
+        }
+      },
+      "memory": {
+        "actor_vram_allocated_gb_peak": 61.47996759414673,
+        "actor_vram_reserved_gb_peak": 63.771484375,
+        "actor_ram_gb_peak": 41.145023345947266
+      },
+      "missing": [
+        "prefill vs decode split inside rollout generation (verl logs gen as one phase)",
+        "per-turn timing in training rollouts",
+        "SGLang rollout VRAM peak (only the gpu_memory_utilization cap and actor peaks are logged)",
+        "search tool latency inside gen (included, not separated)"
+      ]
+    },
+    {
+      "run": "2026-12-27_142552_grpo-hotpotqa-temoin-lora",
+      "kind": "train",
+      "trajectories": 4607,
+      "steps_logged": 72,
+      "tokens_per_trajectory": {
+        "system_and_tools": {
+          "mean": 330.0,
+          "total": 1520310.0,
+          "n": 4607
+        },
+        "user_question": {
+          "mean": 23.42934664640764,
+          "total": 107939.0,
+          "n": 4607
+        },
+        "templating": {
+          "mean": 12.0,
+          "total": 55284.0,
+          "n": 4607
+        },
+        "think": {
+          "mean": 197.03494682005643,
+          "total": 907740.0,
+          "n": 4607
+        },
+        "tool_call_search": {
+          "mean": 45.03017147818537,
+          "total": 207454.0,
+          "n": 4607
+        },
+        "tool_call_other": {
+          "mean": 0.07640546993705231,
+          "total": 352.0,
+          "n": 4607
+        },
+        "tool_response": {
+          "mean": 732.0236596483612,
+          "total": 3372433.0,
+          "n": 4607
+        },
+        "final_answer": {
+          "mean": 10.294334708052963,
+          "total": 47426.0,
+          "n": 4607
+        },
+        "other_assistant": {
+          "mean": 69.0590405904059,
+          "total": 318155.0,
+          "n": 4607
+        }
+      },
+      "searches_per_trajectory": {
+        "mean": 1.4265248534838288,
+        "total": 6572.0,
+        "n": 4607
+      },
+      "hallucinated_tool_response_markers": 12571,
+      "prompt_length_mean": {
+        "mean": 367.43055555555554,
+        "total": 26455.0,
+        "n": 72
+      },
+      "response_length_mean": {
+        "mean": 1052.140407986111,
+        "total": 75754.109375,
+        "n": 72
+      },
+      "turns_mean": {
+        "mean": 4.060329861111111,
+        "total": 292.34375,
+        "n": 72
+      },
+      "throughput_tokens_s": {
+        "mean": 1325.6439519548549,
+        "total": 95446.36454074955,
+        "n": 72
+      },
+      "timing_s_per_step": {
+        "timing_s/gen": {
+          "mean": 21.775680917416686,
+          "total": 1567.8490260540013,
+          "n": 72
+        },
+        "timing_s/old_log_prob": {
+          "mean": 12.72011403973614,
+          "total": 915.8482108610021,
+          "n": 72
+        },
+        "timing_s/adv": {
+          "mean": 0.10731175634720892,
+          "total": 7.726446456999042,
+          "n": 72
+        },
+        "timing_s/update_actor": {
+          "mean": 22.054112960624995,
+          "total": 1587.8961331649996,
+          "n": 72
+        },
+        "timing_s/update_weights": {
+          "mean": 12.45182556748612,
+          "total": 896.5314408590007,
+          "n": 72
+        },
+        "timing_s/save_checkpoint": {
+          "mean": 18.06546333624999,
+          "total": 72.26185334499996,
+          "n": 4
+        },
+        "timing_s/step": {
+          "mean": 70.25432229938886,
+          "total": 5058.311205555998,
+          "n": 72
+        }
+      },
+      "memory": {
+        "actor_vram_allocated_gb_peak": 61.4703574180603,
+        "actor_vram_reserved_gb_peak": 63.771484375,
+        "actor_ram_gb_peak": 40.0173454284668
+      },
+      "missing": [
+        "prefill vs decode split inside rollout generation (verl logs gen as one phase)",
+        "per-turn timing in training rollouts",
+        "SGLang rollout VRAM peak (only the gpu_memory_utilization cap and actor peaks are logged)",
+        "search tool latency inside gen (included, not separated)"
+      ]
+    },
+    {
+      "run": "2026-12-27_141655_hotpotqa-eval-avant-k3",
+      "kind": "eval",
+      "trajectories": 500,
+      "tokens_per_trajectory": {
+        "system_prompt": {
+          "mean": 58.0,
+          "total": 29000.0,
+          "n": 500
+        },
+        "user_question": {
+          "mean": 24.436,
+          "total": 12218.0,
+          "n": 500
+        },
+        "tool_call_search": {
+          "mean": 65.988,
+          "total": 32994.0,
+          "n": 500
+        },
+        "tool_response_snippets": {
+          "mean": 655.716,
+          "total": 327858.0,
+          "n": 500
+        },
+        "final_answer": {
+          "mean": 8.238,
+          "total": 4119.0,
+          "n": 500
+        },
+        "other_assistant": {
+          "mean": 89.47,
+          "total": 44735.0,
+          "n": 500
+        }
+      },
+      "new_tokens": {
+        "mean": 166.522,
+        "total": 83261.0,
+        "n": 500
+      },
+      "prompt_tokens_last_turn": {
+        "mean": 1173.092,
+        "total": 586546.0,
+        "n": 500
+      },
+      "searches_per_trajectory": {
+        "mean": 2.164,
+        "total": 1082.0,
+        "n": 500
+      },
+      "turn_timing_s": {
+        "generate_total": 236.32940191799997,
+        "search_total": 2.975140952000288,
+        "turns": 4
+      },
+      "phase_timing_s": {
+        "dataset": 4.4573644859999995,
+        "index": 22.934198244,
+        "engine_start": 153.30761613099997,
+        "agent": 258.055186339
+      },
+      "memory": {
+        "host_ram_peak_gib": {
+          "kind": "host_memory",
+          "self_gib": 5.203399658203125,
+          "largest_child_gib": 4.787872314453125
+        }
+      },
+      "missing": [
+        "prefill vs decode split (SGLang batch generation timed as one block per turn)",
+        "VRAM peak during eval (only the engine memory cap is known)",
+        "templating tokens are inside prompt_tokens, not separated per message"
+      ]
+    },
+    {
+      "run": "2026-12-27_162508_hotpotqa-eval-apres-k3",
+      "kind": "eval",
+      "trajectories": 500,
+      "tokens_per_trajectory": {
+        "system_prompt": {
+          "mean": 58.0,
+          "total": 29000.0,
+          "n": 500
+        },
+        "user_question": {
+          "mean": 24.436,
+          "total": 12218.0,
+          "n": 500
+        },
+        "tool_call_search": {
+          "mean": 32.952,
+          "total": 16476.0,
+          "n": 500
+        },
+        "tool_response_snippets": {
+          "mean": 314.186,
+          "total": 157093.0,
+          "n": 500
+        },
+        "final_answer": {
+          "mean": 7.428,
+          "total": 3714.0,
+          "n": 500
+        },
+        "other_assistant": {
+          "mean": 122.02,
+          "total": 61010.0,
+          "n": 500
+        }
+      },
+      "new_tokens": {
+        "mean": 164.424,
+        "total": 82212.0,
+        "n": 500
+      },
+      "prompt_tokens_last_turn": {
+        "mean": 766.768,
+        "total": 383384.0,
+        "n": 500
+      },
+      "searches_per_trajectory": {
+        "mean": 1.044,
+        "total": 522.0,
+        "n": 500
+      },
+      "turn_timing_s": {
+        "generate_total": 161.43928785600002,
+        "search_total": 1.689897169999142,
+        "turns": 4
+      },
+      "phase_timing_s": {
+        "dataset": 3.9075829460000016,
+        "index": 21.739563412,
+        "engine_start": 138.258731452,
+        "agent": 176.539242656
+      },
+      "memory": {
+        "host_ram_peak_gib": {
+          "kind": "host_memory",
+          "self_gib": 5.112762451171875,
+          "largest_child_gib": 4.708381652832031
+        }
+      },
+      "missing": [
+        "prefill vs decode split (SGLang batch generation timed as one block per turn)",
+        "VRAM peak during eval (only the engine memory cap is known)",
+        "templating tokens are inside prompt_tokens, not separated per message"
+      ]
+    },
+    {
+      "run": "2026-12-27_141716_hotpotqa-eval-avant-temoin",
+      "kind": "eval",
+      "trajectories": 500,
+      "tokens_per_trajectory": {
+        "system_prompt": {
+          "mean": 58.0,
+          "total": 29000.0,
+          "n": 500
+        },
+        "user_question": {
+          "mean": 24.436,
+          "total": 12218.0,
+          "n": 500
+        },
+        "tool_call_search": {
+          "mean": 66.132,
+          "total": 33066.0,
+          "n": 500
+        },
+        "tool_response_snippets": {
+          "mean": 643.744,
+          "total": 321872.0,
+          "n": 500
+        },
+        "final_answer": {
+          "mean": 6.76,
+          "total": 3380.0,
+          "n": 500
+        },
+        "other_assistant": {
+          "mean": 42.69,
+          "total": 21345.0,
+          "n": 500
+        }
+      },
+      "new_tokens": {
+        "mean": 118.32,
+        "total": 59160.0,
+        "n": 500
+      },
+      "prompt_tokens_last_turn": {
+        "mean": 1141.842,
+        "total": 570921.0,
+        "n": 500
+      },
+      "searches_per_trajectory": {
+        "mean": 2.106,
+        "total": 1053.0,
+        "n": 500
+      },
+      "turn_timing_s": {
+        "generate_total": 166.39341091400004,
+        "search_total": 3.116585842997779,
+        "turns": 4
+      },
+      "phase_timing_s": {
+        "dataset": 6.304888317,
+        "index": 23.158546321999996,
+        "engine_start": 143.028156894,
+        "agent": 193.417605288
+      },
+      "memory": {
+        "host_ram_peak_gib": {
+          "kind": "host_memory",
+          "self_gib": 5.166439056396484,
+          "largest_child_gib": 4.754749298095703
+        }
+      },
+      "missing": [
+        "prefill vs decode split (SGLang batch generation timed as one block per turn)",
+        "VRAM peak during eval (only the engine memory cap is known)",
+        "templating tokens are inside prompt_tokens, not separated per message"
+      ]
+    },
+    {
+      "run": "2026-12-27_162747_hotpotqa-eval-apres-temoin2",
+      "kind": "eval",
+      "trajectories": 500,
+      "tokens_per_trajectory": {
+        "system_prompt": {
+          "mean": 58.0,
+          "total": 29000.0,
+          "n": 500
+        },
+        "user_question": {
+          "mean": 24.436,
+          "total": 12218.0,
+          "n": 500
+        },
+        "tool_call_search": {
+          "mean": 32.35,
+          "total": 16175.0,
+          "n": 500
+        },
+        "tool_response_snippets": {
+          "mean": 312.638,
+          "total": 156319.0,
+          "n": 500
+        },
+        "final_answer": {
+          "mean": 6.916,
+          "total": 3458.0,
+          "n": 500
+        },
+        "other_assistant": {
+          "mean": 21.212,
+          "total": 10606.0,
+          "n": 500
+        }
+      },
+      "new_tokens": {
+        "mean": 62.516,
+        "total": 31258.0,
+        "n": 500
+      },
+      "prompt_tokens_last_turn": {
+        "mean": 754.428,
+        "total": 377214.0,
+        "n": 500
+      },
+      "searches_per_trajectory": {
+        "mean": 1.044,
+        "total": 522.0,
+        "n": 500
+      },
+      "turn_timing_s": {
+        "generate_total": 92.67912085500004,
+        "search_total": 1.863756790998707,
+        "turns": 4
+      },
+      "phase_timing_s": {
+        "dataset": 4.170357356000002,
+        "index": 23.523603322,
+        "engine_start": 152.273903895,
+        "agent": 102.93488632500001
+      },
+      "memory": {
+        "host_ram_peak_gib": {
+          "kind": "host_memory",
+          "self_gib": 5.115863800048828,
+          "largest_child_gib": 4.711578369140625
+        }
+      },
+      "missing": [
+        "prefill vs decode split (SGLang batch generation timed as one block per turn)",
+        "VRAM peak during eval (only the engine memory cap is known)",
+        "templating tokens are inside prompt_tokens, not separated per message"
+      ]
+    }
+  ]
+}

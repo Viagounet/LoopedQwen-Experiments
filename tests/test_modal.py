@@ -81,7 +81,7 @@ def test_budget_guard_blocks_before_calling(tmp_path) -> None:
     with pytest.raises(SystemExit, match="budget"):
         _launch(tmp_path, calls.append, budget_usd=0.1)
     with pytest.raises(SystemExit, match="budget"):
-        _launch(tmp_path, calls.append, budget_usd=60.0)  # above the total budget
+        _launch(tmp_path, calls.append, budget_usd=80.0)  # above the total budget
     assert calls == [] and list(tmp_path.iterdir()) == []
 
 
@@ -166,6 +166,9 @@ def _only_run(tmp_path) -> dict:
         ("modal_sft", "main", "run_sft", {"loop": "baseline", "window": "12-15"}),
         ("modal_browsecomp", "agent", "run_agent_eval", {"split": "eval", "n": 230}),
         ("modal_browsecomp_grpo", "main", "run_grpo", {}),
+        ("modal_hotpotqa", "agent", "run_agent_eval", {}),
+        ("modal_hotpotqa_grpo", "main", "run_grpo", {}),
+        ("modal_hotpotqa_grpo", "main", "run_grpo", {"loop": "baseline"}),
     ],
 )
 def test_entrypoints_go_through_the_budget_guard(load_script, tmp_path, script, entrypoint, function, arguments) -> None:
@@ -247,6 +250,8 @@ def test_a_launch_runs_at_most_twice() -> None:  # one restart allowed: Modal pr
         ("modal_verl_grpo", ["run_grpo"]),
         ("modal_sft", ["run_sft"]),
         ("modal_browsecomp_grpo", ["run_grpo"]),
+        ("modal_hotpotqa", ["run_agent_eval"]),
+        ("modal_hotpotqa_grpo", ["run_grpo"]),
     ],
 )
 def test_every_remote_function_claims_its_attempt_first(load_script, monkeypatch, tmp_path, script, functions) -> None:
