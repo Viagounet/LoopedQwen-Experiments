@@ -1,0 +1,1048 @@
+{
+ "training": {
+  "blocks": {
+   "base": {
+    "acc": [0.6066, 0.6805, 0.7641, 0.7816, 0.7793],
+    "format": [0.9191, 0.9496, 0.9695, 0.9734, 0.9777],
+    "reward": [0.6986, 0.7754, 0.861, 0.879, 0.8771],
+    "words": [65.8906, 73.257, 74.9656, 80.2254, 79.3859],
+    "similarity": [0.0967, 0.1529, 0.1995, 0.2497, 0.3084],
+    "answers": [2.8906, 2.4844, 2.1094, 1.9844, 2.0312],
+    "majority": [0.7906, 0.8031, 0.8656, 0.8781, 0.8625],
+    "any": [0.9156, 0.9062, 0.9563, 0.9469, 0.9406],
+    "eq": [16.2, 18.3031, 18.8625, 20.4187, 21.6375],
+    "eq_wrong": [0.1406, 0.0813, 0.0719, 0.0312, 0.1094],
+    "flat": [0.1969, 0.3563, 0.4781, 0.5344, 0.5781],
+    "format_only": [0.0594, 0.0469, 0.0156, 0.025, 0.0219],
+    "signal": [0.7438, 0.5969, 0.5062, 0.4406, 0.4],
+    "len_ratio": [1.3095, 1.2916, 1.1699, 1.146, 1.1172],
+    "wrong": [3.1469, 2.5562, 1.8875, 1.7469, 1.7656],
+    "wrong_with_eq_error": [0.125, 0.0656, 0.0375, 0.025, 0.0688],
+    "fail:correct": [0.6066, 0.6805, 0.7641, 0.7816, 0.7793],
+    "fail:wrong number": [0.3125, 0.2691, 0.2055, 0.1918, 0.1984],
+    "fail:no marker": [0.0641, 0.0461, 0.027, 0.0238, 0.0207],
+    "fail:bad marker": [0.0168, 0.0043, 0.0035, 0.0027, 0.0016],
+    "style:latex": [0.0844, 0.0957, 0.1277, 0.1039, 0.0883],
+    "style:markdown": [0.0273, 0.0266, 0.0246, 0.0305, 0.0078],
+    "style:algebra 'Let'": [0.1008, 0.1187, 0.1289, 0.0973, 0.0934],
+    "style:no working": [0.0059, 0.0, 0.0, 0.0, 0.0],
+    "style:self-correction": [0.0348, 0.0352, 0.0258, 0.0246, 0.0129],
+    "equation error rate": [0.0087, 0.0044, 0.0038, 0.0015, 0.0051],
+    "wrong answers with a false equation": [0.0397, 0.0257, 0.0199, 0.0143, 0.0389]
+   },
+   "loop": {
+    "acc": [0.582, 0.6785, 0.7516, 0.7676, 0.7582],
+    "format": [0.8969, 0.9363, 0.9387, 0.9605, 0.9473],
+    "reward": [0.6717, 0.7721, 0.8454, 0.8636, 0.8529],
+    "words": [72.4047, 85.2746, 86.3602, 84.6508, 86.7297],
+    "similarity": [0.0842, 0.1197, 0.1315, 0.1478, 0.1434],
+    "answers": [3.0531, 2.4625, 2.0063, 1.9875, 1.9187],
+    "majority": [0.8, 0.8063, 0.8531, 0.8719, 0.8313],
+    "any": [0.9156, 0.9156, 0.9344, 0.9469, 0.9125],
+    "eq": [15.8469, 16.1687, 14.9125, 14.0687, 12.9906],
+    "eq_wrong": [0.2469, 0.1406, 0.1406, 0.1281, 0.125],
+    "flat": [0.1531, 0.325, 0.4719, 0.5094, 0.5813],
+    "format_only": [0.0656, 0.0563, 0.0406, 0.025, 0.0469],
+    "signal": [0.7812, 0.6188, 0.4875, 0.4656, 0.3719],
+    "len_ratio": [1.3477, 1.2762, 1.2498, 1.1632, 1.1404],
+    "wrong": [3.3438, 2.5719, 1.9875, 1.8594, 1.9344],
+    "wrong_with_eq_error": [0.2219, 0.0938, 0.0969, 0.0656, 0.0656],
+    "fail:correct": [0.582, 0.6785, 0.7516, 0.7676, 0.7582],
+    "fail:wrong number": [0.3148, 0.2578, 0.1871, 0.193, 0.1891],
+    "fail:no marker": [0.0863, 0.0563, 0.0547, 0.0352, 0.0504],
+    "fail:bad marker": [0.0168, 0.0074, 0.0066, 0.0043, 0.0023],
+    "style:latex": [0.1684, 0.4719, 0.6973, 0.7184, 0.7852],
+    "style:markdown": [0.0652, 0.1863, 0.2746, 0.3871, 0.491],
+    "style:algebra 'Let'": [0.1004, 0.1207, 0.1445, 0.0957, 0.1004],
+    "style:no working": [0.0023, 0.0, 0.0, 0.0, 0.0],
+    "style:self-correction": [0.0375, 0.0379, 0.0332, 0.025, 0.0195],
+    "equation error rate": [0.0156, 0.0087, 0.0094, 0.0091, 0.0096],
+    "wrong answers with a false equation": [0.0664, 0.0365, 0.0487, 0.0353, 0.0339]
+   }
+  },
+  "paired_loop_minus_base": {
+   "acc": {
+    "all": [-0.0148, -0.024, -0.0059],
+    "1-10": [-0.0246, -0.0484, -0.0016],
+    "11-20": [-0.002, -0.0234, 0.0195],
+    "21-30": [-0.0125, -0.0309, 0.0059],
+    "31-40": [-0.0141, -0.0332, 0.0047],
+    "41-50": [-0.0211, -0.0395, -0.0035],
+    "31-50": [-0.0176, -0.0309, -0.0049]
+   },
+   "format": {
+    "all": [-0.022, -0.0274, -0.0166],
+    "1-10": [-0.0223, -0.0379, -0.0066],
+    "11-20": [-0.0133, -0.0258, -0.0008],
+    "21-30": [-0.0309, -0.0422, -0.0199],
+    "31-40": [-0.0129, -0.0219, -0.0043],
+    "41-50": [-0.0305, -0.0418, -0.0199],
+    "31-50": [-0.0217, -0.0289, -0.015]
+   },
+   "reward": {
+    "all": [-0.017, -0.0264, -0.008],
+    "1-10": [-0.0268, -0.0505, -0.0032],
+    "11-20": [-0.0033, -0.0253, 0.0187],
+    "21-30": [-0.0156, -0.0339, 0.0032],
+    "31-40": [-0.0154, -0.0346, 0.0032],
+    "41-50": [-0.0241, -0.0423, -0.0061],
+    "31-50": [-0.0197, -0.033, -0.0065]
+   },
+   "words": {
+    "all": [8.3391, 7.4174, 9.2443],
+    "1-10": [6.5141, 4.0003, 8.9688],
+    "11-20": [12.0176, 9.7343, 14.2684],
+    "21-30": [11.3945, 9.5828, 13.2016],
+    "31-40": [4.4254, 2.7484, 6.143],
+    "41-50": [7.3438, 5.5113, 9.2508],
+    "31-50": [5.8846, 4.6314, 7.1611]
+   },
+   "similarity": {
+    "all": [-0.0761, -0.0813, -0.0708],
+    "1-10": [-0.0126, -0.0187, -0.0067],
+    "11-20": [-0.0332, -0.0423, -0.0241],
+    "21-30": [-0.0681, -0.0774, -0.0588],
+    "31-40": [-0.1019, -0.1136, -0.0905],
+    "41-50": [-0.165, -0.1787, -0.1516],
+    "31-50": [-0.1334, -0.1427, -0.1243]
+   },
+   "majority": {
+    "all": [-0.0075, -0.0219, 0.0069],
+    "1-10": [0.0094, -0.0281, 0.0469],
+    "11-20": [0.0031, -0.0281, 0.0344],
+    "21-30": [-0.0125, -0.0469, 0.0187],
+    "31-40": [-0.0063, -0.0375, 0.022],
+    "41-50": [-0.0312, -0.0594, -0.0031],
+    "31-50": [-0.0187, -0.0391, 0.0016]
+   },
+   "any": {
+    "all": [-0.0081, -0.02, 0.0037],
+    "1-10": [0.0, -0.0312, 0.0312],
+    "11-20": [0.0094, -0.0156, 0.0345],
+    "21-30": [-0.0219, -0.0437, 0.0],
+    "31-40": [0.0, -0.025, 0.025],
+    "41-50": [-0.0281, -0.0594, 0.0],
+    "31-50": [-0.0141, -0.0328, 0.0047]
+   },
+   "signal": {
+    "all": [0.0075, -0.0175, 0.0325],
+    "1-10": [0.0375, -0.0187, 0.0938],
+    "11-20": [0.0219, -0.0375, 0.0844],
+    "21-30": [-0.0187, -0.075, 0.0406],
+    "31-40": [0.025, -0.0281, 0.0781],
+    "41-50": [-0.0281, -0.0813, 0.025],
+    "31-50": [-0.0016, -0.0391, 0.0375]
+   }
+  },
+  "last10_minus_first10": {
+   "acc": {
+    "base": [0.1727, 0.1223, 0.2223],
+    "loop": [0.1762, 0.1254, 0.2266],
+    "loop-base": [0.0035, -0.0258, 0.0328]
+   },
+   "format": {
+    "base": [0.0586, 0.0406, 0.0758],
+    "loop": [0.0504, 0.0266, 0.0746],
+    "loop-base": [-0.0082, -0.0277, 0.0109]
+   },
+   "reward": {
+    "base": [0.1785, 0.1264, 0.2302],
+    "loop": [0.1812, 0.1278, 0.2314],
+    "loop-base": [0.0027, -0.0281, 0.0325]
+   },
+   "words": {
+    "base": [13.4953, 8.6557, 18.3333],
+    "loop": [14.325, 8.7437, 19.5939],
+    "loop-base": [0.8297, -2.3333, 3.9496]
+   },
+   "similarity": {
+    "base": [0.2117, 0.1905, 0.2335],
+    "loop": [0.0593, 0.0464, 0.0719],
+    "loop-base": [-0.1524, -0.1672, -0.1377]
+   },
+   "majority": {
+    "base": [0.0719, 0.0125, 0.1281],
+    "loop": [0.0312, -0.0281, 0.0938],
+    "loop-base": [-0.0406, -0.0875, 0.0063]
+   },
+   "any": {
+    "base": [0.025, -0.0126, 0.0656],
+    "loop": [-0.0031, -0.0469, 0.0406],
+    "loop-base": [-0.0281, -0.075, 0.0156]
+   },
+   "signal": {
+    "base": [-0.3438, -0.4156, -0.2719],
+    "loop": [-0.4094, -0.4781, -0.3406],
+    "loop-base": [-0.0656, -0.1406, 0.0125]
+   }
+  },
+  "trend_per_10_steps": {
+   "acc": {
+    "base": [0.0449, 0.011, 1.5e-15],
+    "loop": [0.0444, 0.0111, 5e-15],
+    "loop-base": [-0.0005, 0.0062, 0.89]
+   },
+   "format": {
+    "base": [0.015, 0.0037, 3.2e-15],
+    "loop": [0.0136, 0.0049, 5.8e-08],
+    "loop-base": [-0.0014, 0.0038, 0.47]
+   },
+   "reward": {
+    "base": [0.0464, 0.0112, 5.1e-16],
+    "loop": [0.0458, 0.0114, 3.5e-15],
+    "loop-base": [-0.0006, 0.0064, 0.86]
+   },
+   "words": {
+    "base": [3.3454, 1.1258, 5.7e-09],
+    "loop": [2.7483, 1.2416, 1.4e-05],
+    "loop-base": [-0.5971, 0.6405, 0.068]
+   },
+   "similarity": {
+    "base": [0.0518, 0.0046, 1.5e-108],
+    "loop": [0.015, 0.0029, 6.2e-24],
+    "loop-base": [-0.0369, 0.0032, 1.3e-114]
+   },
+   "majority": {
+    "base": [0.0203, 0.0124, 0.0013],
+    "loop": [0.0129, 0.0127, 0.046],
+    "loop-base": [-0.0074, 0.01, 0.14]
+   },
+   "any": {
+    "base": [0.0091, 0.0085, 0.035],
+    "loop": [0.0033, 0.0089, 0.47],
+    "loop-base": [-0.0058, 0.0085, 0.18]
+   },
+   "signal": {
+    "base": [-0.0838, 0.0164, 1.7e-23],
+    "loop": [-0.0962, 0.0162, 3.6e-31],
+    "loop-base": [-0.0125, 0.0176, 0.16]
+   }
+  },
+  "correlation_between_runs": {
+   "step accuracy": 0.9431371919103908,
+   "question accuracy": 0.8469781210345425,
+   "step accuracy, detrended": 0.8992519153341725
+  },
+  "accuracy among well-formed answers": {
+   "1-10": {
+    "base": 0.66,
+    "loop": 0.649,
+    "paired loop-base": [-0.0105, -0.0344, 0.0134]
+   },
+   "31-50": {
+    "base": 0.8,
+    "loop": 0.7998,
+    "paired loop-base": [-0.0082, -0.0218, 0.006]
+   },
+   "41-50": {
+    "base": 0.797,
+    "loop": 0.8004,
+    "paired loop-base": [-0.0098, -0.0286, 0.0087]
+   }
+  },
+  "style": {
+   "share by step": {
+    "latex, base": {
+     "1": 0.082,
+     "2": 0.086,
+     "3": 0.109,
+     "5": 0.137,
+     "10": 0.066,
+     "15": 0.074,
+     "20": 0.164,
+     "30": 0.133,
+     "40": 0.062,
+     "50": 0.059
+    },
+    "latex, loop": {
+     "1": 0.113,
+     "2": 0.102,
+     "3": 0.148,
+     "5": 0.176,
+     "10": 0.258,
+     "15": 0.547,
+     "20": 0.566,
+     "30": 0.785,
+     "40": 0.727,
+     "50": 0.773
+    },
+    "markdown, base": {
+     "1": 0.035,
+     "2": 0.031,
+     "3": 0.043,
+     "5": 0.043,
+     "10": 0.008,
+     "15": 0.008,
+     "20": 0.047,
+     "30": 0.004,
+     "40": 0.016,
+     "50": 0.004
+    },
+    "markdown, loop": {
+     "1": 0.055,
+     "2": 0.043,
+     "3": 0.078,
+     "5": 0.059,
+     "10": 0.047,
+     "15": 0.176,
+     "20": 0.273,
+     "30": 0.262,
+     "40": 0.598,
+     "50": 0.461
+    }
+   },
+   "advantage styled - plain": {
+    "latex, base, 1-10": {
+     "questions": 114,
+     "mean": [0.0016, -0.1785, 0.1745]
+    },
+    "latex, base, 11-20": {
+     "questions": 112,
+     "mean": [0.0299, -0.0855, 0.1447]
+    },
+    "latex, base, 21-50": {
+     "questions": 291,
+     "mean": [0.0193, -0.0639, 0.1029]
+    },
+    "latex, loop, 1-10": {
+     "questions": 187,
+     "mean": [0.0787, -0.0407, 0.1978]
+    },
+    "latex, loop, 11-20": {
+     "questions": 272,
+     "mean": [-0.0158, -0.0996, 0.066]
+    },
+    "latex, loop, 21-50": {
+     "questions": 683,
+     "mean": [0.0323, -0.0148, 0.0806]
+    },
+    "markdown, base, 1-10": {
+     "questions": 55,
+     "mean": [-0.2915, -0.5045, -0.0764]
+    },
+    "markdown, base, 11-20": {
+     "questions": 47,
+     "mean": [-0.0182, -0.2982, 0.243]
+    },
+    "markdown, base, 21-50": {
+     "questions": 85,
+     "mean": [-0.2315, -0.4142, -0.05]
+    },
+    "markdown, loop, 1-10": {
+     "questions": 105,
+     "mean": [0.0437, -0.1435, 0.2241]
+    },
+    "markdown, loop, 11-20": {
+     "questions": 174,
+     "mean": [-0.103, -0.2399, 0.0342]
+    },
+    "markdown, loop, 21-50": {
+     "questions": 641,
+     "mean": [-0.0361, -0.0868, 0.0137]
+    }
+   },
+   "latex, loop-base, steps 1-3": [0.0286, 0.0013, 0.0573],
+   "markdown, loop-base, steps 1-3": [0.0221, 0.0052, 0.0391]
+  },
+  "verl_metrics_blocks": {
+   "base": {
+    "critic/rewards/mean": [0.6986, 0.7754, 0.861, 0.879, 0.8771],
+    "actor/entropy": [0.4863, 0.34, 0.2526, 0.2063, 0.1702],
+    "response_length/mean": [115.9, 127.9, 132.4, 137.5, 133.3],
+    "response_length/clip_ratio": [0.04531, 0.04727, 0.02695, 0.02539, 0.02109],
+    "actor/grad_norm": [1.8, 1.458, 1.256, 1.19, 1.137],
+    "actor/ppo_kl": [0.0, 0.0, 0.0, 0.0, 0.0],
+    "actor/pg_clipfrac": [0.0, 0.0, 0.0, 0.0, 0.0],
+    "actor/pg_loss": [0.09518, 0.07854, 0.03703, 0.03456, 0.02411],
+    "training/rollout_probs_diff_mean": [0.002872, 0.002636, 0.002366, 0.002163, 0.002013],
+    "timing_s/step": [60.73, 50.13, 51.26, 50.23, 50.55],
+    "timing_s/gen": [11.91, 11.88, 12.27, 12.08, 11.87],
+    "timing_s/update_actor": [32.09, 25.3, 25.17, 25.13, 25.13]
+   },
+   "loop": {
+    "critic/rewards/mean": [0.6717, 0.7721, 0.8454, 0.8636, 0.8529],
+    "actor/entropy": [0.4971, 0.3376, 0.2785, 0.2409, 0.2503],
+    "response_length/mean": [127.8, 154.4, 162.8, 162.8, 169.3],
+    "response_length/clip_ratio": [0.05273, 0.05859, 0.05781, 0.03633, 0.05039],
+    "actor/grad_norm": [1.649, 1.313, 1.14, 1.073, 1.057],
+    "actor/ppo_kl": [3.161e-06, -4.266e-06, 1.27e-06, -1.478e-06, 1.921e-07],
+    "actor/pg_clipfrac": [0.0, 0.0, 0.0, 0.0, 0.0],
+    "actor/pg_loss": [0.09263, 0.07451, 0.05136, 0.03343, 0.02889],
+    "training/rollout_probs_diff_mean": [0.002903, 0.002532, 0.002353, 0.002261, 0.002334],
+    "timing_s/step": [66.12, 57.24, 57.93, 57.94, 59.4],
+    "timing_s/gen": [13.72, 14.49, 14.49, 14.89, 15.1],
+    "timing_s/update_actor": [35.11, 28.64, 28.79, 28.96, 29.22]
+   }
+  },
+  "grad_norm_above_clip": {
+   "base": 49,
+   "loop": 42
+  }
+ },
+ "benchmarks": {
+  "gsm8k": {
+   "conditions": {
+    "base-0": {
+     "correct": 0.675,
+     "lenient": 0.675,
+     "f1": NaN,
+     "format": 0.995,
+     "correct if formatted": 0.678391959798995,
+     "f1 if formatted": NaN,
+     "tokens": 76.695,
+     "at token limit": 1,
+     "equations": 516,
+     "equation error rate": 0.005813953488372093,
+     "wrong answers": 65,
+     "wrong with a false equation": 3
+    },
+    "K2-0": {
+     "correct": 0.655,
+     "lenient": 0.655,
+     "f1": NaN,
+     "format": 1.0,
+     "correct if formatted": 0.655,
+     "f1 if formatted": NaN,
+     "tokens": 77.31,
+     "at token limit": 0,
+     "equations": 515,
+     "equation error rate": 0.003883495145631068,
+     "wrong answers": 69,
+     "wrong with a false equation": 2
+    },
+    "K3-0": {
+     "correct": 0.595,
+     "lenient": 0.595,
+     "f1": NaN,
+     "format": 0.985,
+     "correct if formatted": 0.6040609137055838,
+     "f1 if formatted": NaN,
+     "tokens": 81.66,
+     "at token limit": 1,
+     "equations": 542,
+     "equation error rate": 0.02214022140221402,
+     "wrong answers": 81,
+     "wrong with a false equation": 11
+    },
+    "base-G": {
+     "correct": 0.72,
+     "lenient": 0.72,
+     "f1": NaN,
+     "format": 0.995,
+     "correct if formatted": 0.7236180904522613,
+     "f1 if formatted": NaN,
+     "tokens": 79.325,
+     "at token limit": 0,
+     "equations": 517,
+     "equation error rate": 0.009671179883945842,
+     "wrong answers": 56,
+     "wrong with a false equation": 5
+    },
+    "K2-G": {
+     "correct": 0.715,
+     "lenient": 0.715,
+     "f1": NaN,
+     "format": 1.0,
+     "correct if formatted": 0.715,
+     "f1 if formatted": NaN,
+     "tokens": 83.42,
+     "at token limit": 0,
+     "equations": 532,
+     "equation error rate": 0.0037593984962406013,
+     "wrong answers": 57,
+     "wrong with a false equation": 1
+    }
+   },
+   "contrasts": {
+    "loop effect, before": {
+     "gained": 15,
+     "lost": 19,
+     "diff": [-0.02, -0.075, 0.035],
+     "mcnemar_p": 0.6075913612730801,
+     "lenient_diff": [-0.02, -0.075, 0.035],
+     "f1_diff": null,
+     "format_diff": [0.005, 0.0, 0.015]
+    },
+    "loop effect, after": {
+     "gained": 21,
+     "lost": 22,
+     "diff": [-0.005, -0.07, 0.06],
+     "mcnemar_p": 1.0,
+     "lenient_diff": [-0.005, -0.07, 0.06],
+     "f1_diff": null,
+     "format_diff": [0.005, 0.0, 0.015]
+    },
+    "GRPO effect, baseline": {
+     "gained": 21,
+     "lost": 12,
+     "diff": [0.045, -0.01, 0.1],
+     "mcnemar_p": 0.16275565745308995,
+     "lenient_diff": [0.045, -0.01, 0.1],
+     "f1_diff": null,
+     "format_diff": [0.0, -0.015, 0.015]
+    },
+    "GRPO effect, looped": {
+     "gained": 24,
+     "lost": 12,
+     "diff": [0.06, 0.005, 0.12],
+     "mcnemar_p": 0.06524533522315323,
+     "lenient_diff": [0.06, 0.0, 0.115],
+     "f1_diff": null,
+     "format_diff": [0.0, 0.0, 0.0]
+    },
+    "K3 against baseline": {
+     "gained": 24,
+     "lost": 40,
+     "diff": [-0.08, -0.155, -0.005],
+     "mcnemar_p": 0.05994118956699923,
+     "lenient_diff": [-0.08, -0.16, -0.005],
+     "f1_diff": null,
+     "format_diff": [-0.01, -0.03, 0.01]
+    },
+    "K3 against K2": {
+     "gained": 15,
+     "lost": 27,
+     "diff": [-0.06, -0.125, 0.005],
+     "mcnemar_p": 0.08842954698775429,
+     "lenient_diff": [-0.06, -0.12, 0.005],
+     "f1_diff": null,
+     "format_diff": [-0.015, -0.035, 0.0]
+    },
+    "looped+GRPO against original": {
+     "gained": 25,
+     "lost": 17,
+     "diff": [0.04, -0.025, 0.105],
+     "mcnemar_p": 0.27995623852893914,
+     "lenient_diff": [0.04, -0.02, 0.105],
+     "f1_diff": null,
+     "format_diff": [0.005, 0.0, 0.015]
+    }
+   },
+   "text": {
+    "K2-0 / base-0": {
+     "identical": 0.265,
+     "similarity": 0.5659900115776605,
+     "same answer": 0.69
+    },
+    "K2-G / base-G": {
+     "identical": 0.1,
+     "similarity": 0.4172360036351402,
+     "same answer": 0.665
+    },
+    "base-G / base-0": {
+     "identical": 0.21,
+     "similarity": 0.5359687175670772,
+     "same answer": 0.7
+    },
+    "K2-G / K2-0": {
+     "identical": 0.115,
+     "similarity": 0.4428719587282255,
+     "same answer": 0.695
+    },
+    "K3-0 / base-0": {
+     "identical": 0.075,
+     "similarity": 0.3664301459894999,
+     "same answer": 0.54
+    },
+    "K2-G / base-0": {
+     "identical": 0.105,
+     "similarity": 0.4265302361802517,
+     "same answer": 0.68
+    }
+   },
+   "interaction (GRPO gain looped - GRPO gain baseline)": [0.015, -0.06, 0.09],
+   "power, loop effect after": {
+    "sd of paired difference": 0.4636539657977703,
+    "detectable at 80% power": 0.09179880173509888,
+    "n to detect 3 points": 1872,
+    "discordant share": 0.215
+   },
+   "broken by the loop, before GRPO": {
+    "n": 19,
+    "still wrong in K2-G": 9,
+    "wrong in base-G": 3
+   }
+  },
+  "math": {
+   "conditions": {
+    "base-0": {
+     "correct": 0.36,
+     "lenient": 0.38,
+     "f1": NaN,
+     "format": 0.95,
+     "correct if formatted": 0.37894736842105264,
+     "f1 if formatted": NaN,
+     "tokens": 107.24,
+     "at token limit": 4,
+     "equations": 18,
+     "equation error rate": 0.2222222222222222,
+     "wrong answers": 64,
+     "wrong with a false equation": 1
+    },
+    "K2-0": {
+     "correct": 0.33,
+     "lenient": 0.35,
+     "f1": NaN,
+     "format": 0.92,
+     "correct if formatted": 0.358695652173913,
+     "f1 if formatted": NaN,
+     "tokens": 115.55,
+     "at token limit": 6,
+     "equations": 23,
+     "equation error rate": 0.043478260869565216,
+     "wrong answers": 67,
+     "wrong with a false equation": 1
+    },
+    "K3-0": {
+     "correct": 0.3,
+     "lenient": 0.32,
+     "f1": NaN,
+     "format": 0.95,
+     "correct if formatted": 0.3157894736842105,
+     "f1 if formatted": NaN,
+     "tokens": 97.43,
+     "at token limit": 2,
+     "equations": 27,
+     "equation error rate": 0.1111111111111111,
+     "wrong answers": 70,
+     "wrong with a false equation": 3
+    },
+    "base-G": {
+     "correct": 0.4,
+     "lenient": 0.43,
+     "f1": NaN,
+     "format": 0.97,
+     "correct if formatted": 0.41237113402061853,
+     "f1 if formatted": NaN,
+     "tokens": 107.35,
+     "at token limit": 2,
+     "equations": 27,
+     "equation error rate": 0.4074074074074074,
+     "wrong answers": 60,
+     "wrong with a false equation": 6
+    },
+    "K2-G": {
+     "correct": 0.32,
+     "lenient": 0.34,
+     "f1": NaN,
+     "format": 0.96,
+     "correct if formatted": 0.3333333333333333,
+     "f1 if formatted": NaN,
+     "tokens": 105.41,
+     "at token limit": 3,
+     "equations": 26,
+     "equation error rate": 0.3076923076923077,
+     "wrong answers": 68,
+     "wrong with a false equation": 5
+    }
+   },
+   "contrasts": {
+    "loop effect, before": {
+     "gained": 6,
+     "lost": 9,
+     "diff": [-0.03, -0.11, 0.04],
+     "mcnemar_p": 0.60723876953125,
+     "lenient_diff": [-0.03, -0.1, 0.05],
+     "f1_diff": null,
+     "format_diff": [-0.03, -0.1, 0.03]
+    },
+    "loop effect, after": {
+     "gained": 4,
+     "lost": 12,
+     "diff": [-0.08, -0.16, 0.0],
+     "mcnemar_p": 0.076812744140625,
+     "lenient_diff": [-0.09, -0.16, -0.02],
+     "f1_diff": null,
+     "format_diff": [-0.01, -0.06, 0.04]
+    },
+    "GRPO effect, baseline": {
+     "gained": 9,
+     "lost": 5,
+     "diff": [0.04, -0.03, 0.11],
+     "mcnemar_p": 0.4239501953125,
+     "lenient_diff": [0.05, -0.02, 0.12],
+     "f1_diff": null,
+     "format_diff": [0.02, 0.0, 0.05]
+    },
+    "GRPO effect, looped": {
+     "gained": 5,
+     "lost": 6,
+     "diff": [-0.01, -0.07, 0.06],
+     "mcnemar_p": 1.0,
+     "lenient_diff": [-0.01, -0.08, 0.06],
+     "f1_diff": null,
+     "format_diff": [0.04, -0.02, 0.1]
+    },
+    "K3 against baseline": {
+     "gained": 7,
+     "lost": 13,
+     "diff": [-0.06, -0.15, 0.03],
+     "mcnemar_p": 0.26317596435546875,
+     "lenient_diff": [-0.06, -0.15, 0.03],
+     "f1_diff": null,
+     "format_diff": [0.0, -0.06, 0.06]
+    },
+    "K3 against K2": {
+     "gained": 6,
+     "lost": 9,
+     "diff": [-0.03, -0.1, 0.05],
+     "mcnemar_p": 0.60723876953125,
+     "lenient_diff": [-0.03, -0.11, 0.04],
+     "f1_diff": null,
+     "format_diff": [0.03, -0.02, 0.08]
+    },
+    "looped+GRPO against original": {
+     "gained": 4,
+     "lost": 8,
+     "diff": [-0.04, -0.11, 0.03],
+     "mcnemar_p": 0.3876953125,
+     "lenient_diff": [-0.04, -0.11, 0.03],
+     "f1_diff": null,
+     "format_diff": [0.01, -0.05, 0.07]
+    }
+   },
+   "text": {
+    "K2-0 / base-0": {
+     "identical": 0.15,
+     "similarity": 0.3682341672557854,
+     "same answer": 0.39
+    },
+    "K2-G / base-G": {
+     "identical": 0.17,
+     "similarity": 0.4529795039476335,
+     "same answer": 0.5
+    },
+    "base-G / base-0": {
+     "identical": 0.35,
+     "similarity": 0.5899529882763125,
+     "same answer": 0.62
+    },
+    "K2-G / K2-0": {
+     "identical": 0.36,
+     "similarity": 0.578550126320757,
+     "same answer": 0.56
+    },
+    "K3-0 / base-0": {
+     "identical": 0.05,
+     "similarity": 0.2270424851308044,
+     "same answer": 0.3
+    },
+    "K2-G / base-0": {
+     "identical": 0.21,
+     "similarity": 0.42993626776766497,
+     "same answer": 0.47
+    }
+   },
+   "interaction (GRPO gain looped - GRPO gain baseline)": [-0.05, -0.15, 0.05],
+   "power, loop effect after": {
+    "sd of paired difference": 0.39191835884530846,
+    "detectable at 80% power": 0.10973714047668637,
+    "n to detect 3 points": 1338,
+    "discordant share": 0.16
+   },
+   "broken by the loop, before GRPO": {
+    "n": 9,
+    "still wrong in K2-G": 6,
+    "wrong in base-G": 2
+   },
+   "by level": {
+    "1-2": {
+     "n": 30,
+     "base-0": 0.7333333333333333,
+     "K2-0": 0.6333333333333333,
+     "K3-0": 0.6,
+     "base-G": 0.8,
+     "K2-G": 0.7
+    },
+    "3-3": {
+     "n": 19,
+     "base-0": 0.42105263157894735,
+     "K2-0": 0.3684210526315789,
+     "K3-0": 0.2631578947368421,
+     "base-G": 0.42105263157894735,
+     "K2-G": 0.3684210526315789
+    },
+    "4-5": {
+     "n": 51,
+     "base-0": 0.1568627450980392,
+     "K2-0": 0.17647058823529413,
+     "K3-0": 0.17647058823529413,
+     "base-G": 0.21568627450980393,
+     "K2-G": 0.11764705882352941
+    }
+   }
+  },
+  "hotpotqa": {
+   "conditions": {
+    "base-0": {
+     "correct": 0.45,
+     "lenient": 0.45,
+     "f1": 0.6184444444444444,
+     "format": 0.92,
+     "correct if formatted": 0.4891304347826087,
+     "f1 if formatted": 0.6722222222222222,
+     "tokens": 4.69,
+     "at token limit": 0,
+     "equations": 0,
+     "equation error rate": 0.0,
+     "wrong answers": 55,
+     "wrong with a false equation": 0
+    },
+    "K2-0": {
+     "correct": 0.38,
+     "lenient": 0.38,
+     "f1": 0.5272222222222221,
+     "format": 0.85,
+     "correct if formatted": 0.4470588235294118,
+     "f1 if formatted": 0.6202614379084966,
+     "tokens": 4.31,
+     "at token limit": 0,
+     "equations": 0,
+     "equation error rate": 0.0,
+     "wrong answers": 62,
+     "wrong with a false equation": 0
+    },
+    "K3-0": {
+     "correct": 0.37,
+     "lenient": 0.37,
+     "f1": 0.48150793650793644,
+     "format": 0.72,
+     "correct if formatted": 0.5138888888888888,
+     "f1 if formatted": 0.6687610229276896,
+     "tokens": 3.99,
+     "at token limit": 0,
+     "equations": 0,
+     "equation error rate": 0.0,
+     "wrong answers": 63,
+     "wrong with a false equation": 0
+    },
+    "base-G": {
+     "correct": 0.46,
+     "lenient": 0.46,
+     "f1": 0.6217777777777777,
+     "format": 0.93,
+     "correct if formatted": 0.4946236559139785,
+     "f1 if formatted": 0.6685782556750299,
+     "tokens": 4.73,
+     "at token limit": 0,
+     "equations": 0,
+     "equation error rate": 0.0,
+     "wrong answers": 54,
+     "wrong with a false equation": 0
+    },
+    "K2-G": {
+     "correct": 0.44,
+     "lenient": 0.44,
+     "f1": 0.5805555555555554,
+     "format": 0.88,
+     "correct if formatted": 0.5,
+     "f1 if formatted": 0.6597222222222222,
+     "tokens": 4.41,
+     "at token limit": 0,
+     "equations": 0,
+     "equation error rate": 0.0,
+     "wrong answers": 56,
+     "wrong with a false equation": 0
+    }
+   },
+   "contrasts": {
+    "loop effect, before": {
+     "gained": 1,
+     "lost": 8,
+     "diff": [-0.07, -0.13, -0.02],
+     "mcnemar_p": 0.0390625,
+     "lenient_diff": [-0.07, -0.13, -0.02],
+     "f1_diff": [-0.0912, -0.1482, -0.0408],
+     "format_diff": [-0.07, -0.12, -0.03]
+    },
+    "loop effect, after": {
+     "gained": 3,
+     "lost": 5,
+     "diff": [-0.02, -0.08, 0.03],
+     "mcnemar_p": 0.7265625,
+     "lenient_diff": [-0.02, -0.08, 0.03],
+     "f1_diff": [-0.0412, -0.0963, 0.0109],
+     "format_diff": [-0.05, -0.1, 0.0]
+    },
+    "GRPO effect, baseline": {
+     "gained": 2,
+     "lost": 1,
+     "diff": [0.01, -0.02, 0.05],
+     "mcnemar_p": 1.0,
+     "lenient_diff": [0.01, -0.02, 0.05],
+     "f1_diff": [0.0033, -0.0333, 0.04],
+     "format_diff": [0.01, -0.02, 0.05]
+    },
+    "GRPO effect, looped": {
+     "gained": 7,
+     "lost": 1,
+     "diff": [0.06, 0.01, 0.12],
+     "mcnemar_p": 0.0703125,
+     "lenient_diff": [0.06, 0.01, 0.12],
+     "f1_diff": [0.0533, 0.005, 0.1083],
+     "format_diff": [0.03, -0.02, 0.08]
+    },
+    "K3 against baseline": {
+     "gained": 6,
+     "lost": 14,
+     "diff": [-0.08, -0.17, 0.01],
+     "mcnemar_p": 0.11531829833984375,
+     "lenient_diff": [-0.08, -0.17, 0.01],
+     "f1_diff": [-0.1369, -0.2224, -0.0582],
+     "format_diff": [-0.2, -0.29, -0.12]
+    },
+    "K3 against K2": {
+     "gained": 6,
+     "lost": 7,
+     "diff": [-0.01, -0.08, 0.06],
+     "mcnemar_p": 1.0,
+     "lenient_diff": [-0.01, -0.08, 0.06],
+     "f1_diff": [-0.0457, -0.115, 0.0226],
+     "format_diff": [-0.13, -0.2, -0.06]
+    },
+    "looped+GRPO against original": {
+     "gained": 3,
+     "lost": 4,
+     "diff": [-0.01, -0.06, 0.04],
+     "mcnemar_p": 1.0,
+     "lenient_diff": [-0.01, -0.06, 0.04],
+     "f1_diff": [-0.0379, -0.0886, 0.01],
+     "format_diff": [-0.04, -0.09, 0.0]
+    }
+   },
+   "text": {
+    "K2-0 / base-0": {
+     "identical": 0.81,
+     "similarity": 0.8163859649122807,
+     "same answer": 0.81
+    },
+    "K2-G / base-G": {
+     "identical": 0.83,
+     "similarity": 0.8410526315789473,
+     "same answer": 0.83
+    },
+    "base-G / base-0": {
+     "identical": 0.92,
+     "similarity": 0.9273333333333335,
+     "same answer": 0.92
+    },
+    "K2-G / K2-0": {
+     "identical": 0.86,
+     "similarity": 0.8686666666666667,
+     "same answer": 0.86
+    },
+    "K3-0 / base-0": {
+     "identical": 0.58,
+     "similarity": 0.607719298245614,
+     "same answer": 0.58
+    },
+    "K2-G / base-0": {
+     "identical": 0.82,
+     "similarity": 0.8343859649122807,
+     "same answer": 0.82
+    }
+   },
+   "interaction (GRPO gain looped - GRPO gain baseline)": [0.05, -0.01, 0.12],
+   "power, loop effect after": {
+    "sd of paired difference": 0.28213471959331765,
+    "detectable at 80% power": 0.07899772148612894,
+    "n to detect 3 points": 693,
+    "discordant share": 0.08
+   },
+   "broken by the loop, before GRPO": {
+    "n": 8,
+    "still wrong in K2-G": 4,
+    "wrong in base-G": 1
+   },
+   "empty answers by prompt length": {
+    "median prompt tokens": 1453.0,
+    "base-0": {
+     "short": 4,
+     "long": 4
+    },
+    "K2-0": {
+     "short": 9,
+     "long": 6
+    },
+    "K3-0": {
+     "short": 14,
+     "long": 14
+    },
+    "base-G": {
+     "short": 4,
+     "long": 3
+    },
+    "K2-G": {
+     "short": 5,
+     "long": 7
+    }
+   },
+   "by type": {
+    "bridge": {
+     "n": 81,
+     "base-0": 0.43209876543209874,
+     "K2-0": 0.37037037037037035,
+     "K3-0": 0.38271604938271603,
+     "base-G": 0.4444444444444444,
+     "K2-G": 0.43209876543209874
+    },
+    "comparison": {
+     "n": 19,
+     "base-0": 0.5263157894736842,
+     "K2-0": 0.42105263157894735,
+     "K3-0": 0.3157894736842105,
+     "base-G": 0.5263157894736842,
+     "K2-G": 0.47368421052631576
+    }
+   },
+   "empty answers": {
+    "base-0": ["hotpot-5a7905f555429974737f7947", "hotpot-5a7c6b6655429935c91b519a", "hotpot-5a803d695542996402f6a494", "hotpot-5a861c0d5542994775f606f7", "hotpot-5abd455c55429924427fcf5a", "hotpot-5ac4ecea55429919431739fd", "hotpot-5ac559bd5542993e66e82328", "hotpot-5adbd1d25542994650320bf6"],
+    "K2-0": ["hotpot-5a75377c55429929fddd8514", "hotpot-5a7633ff5542994ccc918712", "hotpot-5a7905f555429974737f7947", "hotpot-5a7c6b6655429935c91b519a", "hotpot-5a803d695542996402f6a494", "hotpot-5a83c9445542992ef85e2360", "hotpot-5a861c0d5542994775f606f7", "hotpot-5a8a2a5555429930ff3c0ccc", "hotpot-5ab29956554299194fa9342d", "hotpot-5abd455c55429924427fcf5a", "hotpot-5ac4ecea55429919431739fd", "hotpot-5ac559bd5542993e66e82328", "hotpot-5adbd1d25542994650320bf6", "hotpot-5ae356045542990afbd1e10d", "hotpot-5ae6316d5542996de7b71b87"],
+    "K3-0": ["hotpot-5a74a26a55429979e28829d6", "hotpot-5a75377c55429929fddd8514", "hotpot-5a7633ff5542994ccc918712", "hotpot-5a78dc4d55429970f5fffdb6", "hotpot-5a7905f555429974737f7947", "hotpot-5a7982435542994bb945701f", "hotpot-5a7a4f335542990198eaf11e", "hotpot-5a7de14a5542991319bc93fc", "hotpot-5a803d695542996402f6a494", "hotpot-5a81418455429903bc27b95f", "hotpot-5a8367c1554299334474600e", "hotpot-5a83c9445542992ef85e2360", "hotpot-5a861c0d5542994775f606f7", "hotpot-5a88644455429938390d3f3f", "hotpot-5a8a2a5555429930ff3c0ccc", "hotpot-5a8f0986554299458435d535", "hotpot-5ab29956554299194fa9342d", "hotpot-5abd455c55429924427fcf5a", "hotpot-5ac2eaab5542990b17b154a4", "hotpot-5ac4ecea55429919431739fd", "hotpot-5ac51a055542994611c8b390", "hotpot-5ac559bd5542993e66e82328", "hotpot-5adbd1d25542994650320bf6", "hotpot-5ae2133e554299495565d9e3", "hotpot-5ae356045542990afbd1e10d", "hotpot-5ae3f1bb5542995ad6573cbe", "hotpot-5ae629215542995703ce8b34", "hotpot-5ae6316d5542996de7b71b87"],
+    "base-G": ["hotpot-5a7905f555429974737f7947", "hotpot-5a803d695542996402f6a494", "hotpot-5a861c0d5542994775f606f7", "hotpot-5ab4da5b55429942dd415f96", "hotpot-5abd455c55429924427fcf5a", "hotpot-5ac559bd5542993e66e82328", "hotpot-5adbd1d25542994650320bf6"],
+    "K2-G": ["hotpot-5a74a26a55429979e28829d6", "hotpot-5a7633ff5542994ccc918712", "hotpot-5a7905f555429974737f7947", "hotpot-5a803d695542996402f6a494", "hotpot-5a861c0d5542994775f606f7", "hotpot-5a8f0986554299458435d535", "hotpot-5ab29956554299194fa9342d", "hotpot-5abd455c55429924427fcf5a", "hotpot-5ac4ecea55429919431739fd", "hotpot-5ac559bd5542993e66e82328", "hotpot-5adbd1d25542994650320bf6", "hotpot-5ae356045542990afbd1e10d"]
+   },
+   "both answered, K2-0 - base-0": {
+    "n": 85,
+    "em": [-0.0235, -0.0706, 0.0235],
+    "f1": [-0.0446, -0.0889, -0.0085]
+   },
+   "both answered, K2-G - base-G": {
+    "n": 87,
+    "em": [0.0115, -0.0345, 0.0575],
+    "f1": [0.0005, -0.0433, 0.045]
+   },
+   "both answered, K3-0 - base-0": {
+    "n": 71,
+    "em": [0.0141, -0.0704, 0.0986],
+    "f1": [-0.0182, -0.0884, 0.051]
+   }
+  },
+  "pooled (400 items)": {
+   "loop effect, before": [-0.035, -0.0725, 0.0025],
+   "loop effect, after": [-0.0275, -0.0675, 0.0125],
+   "GRPO effect, baseline": [0.035, 0.0, 0.07],
+   "GRPO effect, looped": [0.0425, 0.0075, 0.0775],
+   "K3 against baseline": [-0.075, -0.125, -0.025],
+   "K3 against K2": [-0.04, -0.08, -0.0025],
+   "looped+GRPO against original": [0.0075, -0.03, 0.045]
+  }
+ },
+ "costs_usd": {
+  "2026-12-26_194906_parity": 0.561024,
+  "2026-12-26_205334_parity": 0.19766399999999998,
+  "2026-12-26_210139_parity": 0.19766399999999998,
+  "2026-12-26_210737_parity": 0.19766399999999998,
+  "2026-12-26_211831_parity": 0.39532799999999996,
+  "2026-12-26_212049_parity": 0.09733479250471615,
+  "2026-12-26_212615_speed": 0.46625442169979736,
+  "2026-12-26_215020_bench-sglang": 0.17248309083061422,
+  "2026-12-26_220400_grpo-smoke": 0.4836139002688547,
+  "2026-12-26_221225_grpo-pilot-k2": 7.155936,
+  "2026-12-26_234954_grpo-pilot-k2": 3.242632628489981,
+  "2026-12-27_000937_grpo-baseline": 2.876569155630714,
+  "2026-12-27_005827_bench-grpo-baseline": 0.07757060889665279,
+  "2026-12-27_005827_bench-grpo-looped": 0.06691180822394,
+  "total": 16.18865040654527
+ }
+}

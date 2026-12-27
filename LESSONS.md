@@ -27,10 +27,28 @@ dans [`docs/journal.md`](docs/journal.md).
 - GRPO (verl + SGLang patché) : 2 steps réussis
   (`logs/2026-12-26_220400_grpo-smoke/`, 0,48 $, 56 s par step après le
   premier). Pilote de 50 steps annulé à ~39 min, sans résultat ; correctif
-  écrit, relance à faire.
+  écrit, relance à faire (faite le 2026-12-27, ci-dessous).
 - Budget Modal : 50 $ max, 25 $ de crédits disponibles au départ ; le
   garde-fou compte 9,92 $ au 2026-12-26 au soir, dont 7,16 $ de plafond pour
   le pilote annulé (≈ 2,33 $ réels estimés ; le tableau de bord Modal fait foi).
+
+## État au 2026-12-27
+
+- **GRPO 50 steps, loopé K=2 contre témoin** (mêmes questions à chaque step,
+  3,24 $ + 2,88 $), puis benchmarks des deux modèles entraînés (0,15 $).
+  Analyse complète : [`docs/analyse-grpo.md`](docs/analyse-grpo.md).
+- Reward des 10 derniers steps : 0,853 (loopé) contre 0,877 (témoin). Les
+  deux runs progressent au même rythme ; l'écart, faible et constant, vient
+  entièrement des réponses sans `####` (même exactitude au bon format).
+- Benchmarks après GRPO, loopé contre témoin : GSM8K 71,5 / 72, MATH 32 / 40,
+  HotpotQA EM 44 / 46. Sur les 400 items : −2,75 points [−6,75 ; +1,25],
+  contre −3,5 avant GRPO. **Le GRPO n'a pas comblé le handicap du loop** ;
+  il améliore les deux bras d'environ +4 points.
+- Garde-fou : 16,19 $ comptés, dont 8,7 $ de plafonds d'échecs ; il reste
+  8,81 $ sous la limite de 25 $.
+- Prochaine étape proposée (non lancée) : balayage α/K et fenêtre, sans
+  entraînement et sur les checkpoints entraînés, et diagnostics
+  mécanistiques (≈ 1,1 $ à eux deux).
 
 ## Leçons
 
@@ -91,6 +109,23 @@ dans [`docs/journal.md`](docs/journal.md).
   à faire), modèle Base déjà fort en maths, hybride DeltaNet jamais
   bouclé dans la littérature citée. C'est précisément ce que le GRPO /
   un continued pretraining doit corriger — ou infirmer.
+- **Un GRPO court ne répare pas la boucle.** 50 steps à lr 1e-6 sur GSM8K :
+  la politique se fiabilise (entropie ÷ 3, format, vote majoritaire) mais
+  apprend peu de neuf. Les deux bras gagnent autant, et 9 des 19 items
+  GSM8K cassés par le loop restent faux après GRPO (3 pour le témoin).
+  Pour que la fenêtre accepte sa propre sortie, il faut une loss dense
+  (continued pretraining), pas une récompense binaire.
+- **α scalaire = premier passage amorti aussi.** K=2, α=0,5 ≈ deux demi-pas
+  (h + ½Δ + ½Δ' ≈ h + Δ) ; K=3, α=0,5 ≈ h + 1,5Δ, ce qui est cohérent avec
+  la chute de K3. Avant de conclure sur K, tester α = 1/K (prédiction, pas
+  encore mesurée).
+- **Le loopé a dérivé vers LaTeX/markdown pendant le GRPO** (11 → 77 % des
+  rollouts ; témoin stable vers 8 %), sans que la récompense favorise ce
+  style. Réponses plus longues, plus coupées, sans marqueur. Une graine
+  seulement : propriété du loop ou dérive aléatoire, à trancher.
+- **L'écart HotpotQA du loop vient du premier token** (réponse vide : 8 /
+  15 / 28 pour base / K2 / K3). Quand les deux conditions répondent, l'EM
+  est la même. Sans lien avec la longueur du contexte.
 
 ### Méthode
 
@@ -98,6 +133,17 @@ dans [`docs/journal.md`](docs/journal.md).
   figures matplotlib, coût réel, notes. Les échecs sont loggés aussi.
 - Validation incrémentale avant dépense : tests CPU →
   parité réduite → parité → vitesse → benchmarks → GRPO 2 steps → pilote.
+- **Mêmes prompts à l'entraînement et à l'évaluation.** Le GRPO utilise le
+  template chat, les benchmarks un few-shot brut : ils mesurent un
+  transfert de format et cachent ce que le GRPO a changé.
+- **Apparier par question et compter la puissance avant de conclure.**
+  À n=200, un écart de moins de 9 points sur GSM8K n'est pas détectable ;
+  pour 3 points, il faut le split test entier et plusieurs graines.
+  `scripts/analyze_grpo.py` fait l'appariement et les IC sur CPU.
+- Avec `ppo_mini_batch_size` = `train_batch_size` et 1 epoch, le clip PPO
+  ne joue jamais (`ppo_kl` = 0) : le GRPO se réduit à REINFORCE avec une
+  baseline de groupe. Et à 30 steps sur GSM8K, 60 % des groupes n'ont plus
+  de signal.
 - Chaque lancement Modal est refusé si son plafond dépasse le budget
   restant ; les coûts réels sont très inférieurs aux plafonds
   (parité 0,10 $, vitesse 0,47 $).

@@ -72,3 +72,33 @@ le détail chiffré dans `logs/<run>/`.
   Benchmarks, parité, vitesse et perplexité passent par le même mécanisme.
   Tests CPU seulement : le comportement réel sur Modal reste à confirmer
   pendant les premiers steps de la relance.
+
+## 2026-12-27
+
+- **23 h 49 (26/12) – 00 h 44** — **Pilote GRPO loopé relancé et terminé**
+  (`logs/2026-12-26_234954_grpo-pilot-k2/`, 50 steps, 54 min, 3,24 $). Le
+  correctif de la nuit fonctionne : métriques et échantillons sur le volume à
+  chaque step, checkpoints aux steps 25 et 50. Reward 0,59 au step 1 ; moyenne
+  des 10 derniers steps 0,853 ; 57,6 s par step.
+- **00 h 09 – 00 h 58** — **GRPO témoin** (`logs/2026-12-27_000937_grpo-baseline/`,
+  mêmes données et même graine, 48 min, 2,88 $) : reward 0,61 au step 1 ;
+  10 derniers steps 0,877 ; 50,4 s par step.
+- **00 h 58 – 01 h 02** — **Benchmarks des deux checkpoints du step 50**
+  (`logs/2026-12-27_005827_bench-grpo-*`, 0,15 $). Loopé contre témoin :
+  GSM8K 71,5 / 72, MATH 32 / 40, HotpotQA EM 44 / 46 (F1 0,581 / 0,622).
+- **Analyse sur CPU** (aucun run lancé) : `scripts/analyze_grpo.py`,
+  [`analyse-grpo.md`](analyse-grpo.md), 3 figures dans `logs/comparison/`.
+  - Comparaison appariée par question (mêmes 1 600 questions dans les deux
+    runs) : même pente de reward ; l'écart du loopé (−1,5 point d'exactitude)
+    vient entièrement des réponses sans marqueur.
+  - Effet du loop sur les 400 items de benchmark : −3,5 avant GRPO,
+    −2,75 après, IC compatibles avec 0. Le GRPO gagne ≈ +4 points sur
+    chaque bras.
+  - Le loopé dérive vers LaTeX/markdown (11 → 77 %), le témoin non ; ses 8
+    réponses par question restent plus diverses.
+  - Défauts de protocole trouvés : prompts chat à l'entraînement, few-shot
+    brut aux benchmarks ; validation au step 0 seulement ; clip PPO jamais
+    actif ; α = 0,5 amortit aussi le premier passage.
+  - Suite proposée : balayage α/K et fenêtre sans entraînement et sur les
+    checkpoints, diagnostics mécanistiques (≈ 1,1 $ à eux deux), puis graine 2
+    (≈ 6,6 $) ou continued pretraining léger.
