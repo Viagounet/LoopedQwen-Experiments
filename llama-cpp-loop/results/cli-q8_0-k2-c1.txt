@@ -1,0 +1,38 @@
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b1-fd36a77
+model      : qwen3.5-2b-base-q8_0.gguf
+ftype      : Q8_0
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Question: Janet has 3 bags with 12 marbles each. She gives away 5 marbles. How many marbles does she have left? Explain step by step. Answer:
+
+[Start thinking]
+
+We are given: "Janet has 3 bags with 12 marbles each. She gives away 5 marbles. How many marbles does she have left? Explain step by step."
+
+We need to answer step by
+
+[ Prompt: 12.3 t/s | Generation: 2.3 t/s ]
+
+
+Exiting...

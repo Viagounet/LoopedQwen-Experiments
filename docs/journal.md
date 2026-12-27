@@ -231,3 +231,22 @@ Quantification int8 dynamique torch : OOM-kill sur cette VM (copie des poids
 pendant la quantification, pic > 6 Gio). Pour du CPU utilisable : GGUF Q4 via
 llama.cpp sur une vraie machine (Mac/Linux d'Ismaël), mais la boucle n'y est
 pas implémentée ; ou porter le cache par itération dans le wrapper HF.
+
+## 2026-12-27 — Boucle portée dans llama.cpp (CPU, GGUF)
+
+Autorisation explicite d'Ismaël (19:37) de compiler le clone officiel malgré
+l'échec du contrôle de risque. Base llama.cpp `fd36a77` (MIT), Qwen3.5 déjà
+supporté. Patch `llama-cpp-loop/patches/llama-cpp-qwen35-loop.patch`
+(2 fichiers, +95/−6) : fenêtre [8,12) réappliquée K fois via couches
+virtuelles appendues après les couches physiques (poids partagés par
+`layer_reuse`, état KV/DeltaNet séparé par slot), amortissement
+h <- h + alpha(F(h)-h) après chaque passe, config par variables
+d'environnement `LLAMA_LOOP_K/START/END/ALPHA` (défaut K=1, alpha=0,5).
+Piège : le GGUF contient une couche MTP (25 couches physiques, trunk 24) ;
+l'exclure du schedule et de la mémoire hybride, sinon crash out_ids.
+GGUF converti depuis le snapshot HF local : bf16 3,7 Go, Q4_K_M 1,3 Go,
+Q8_0 2,0 Go. Parité K=1 exacte en perplexité, génération cohérente K=2/3.
+Mesures VM partagée très bruitées (charge jusqu'à 11) : decode Q4 entrelacé
+médiane 4,35 / 4,90 / 2,80 tok/s pour K=1/2/3, RSS ~2,0 Gio quasi constant
+avec K. Détail `llama-cpp-loop/results/mesures.md`, graphique
+`bench-cpu-llama.png`. À remesurer sur machine dédiée.

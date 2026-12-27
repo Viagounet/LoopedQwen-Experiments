@@ -237,3 +237,9 @@ Rapport complet : [`docs/rapport-nuit-2026-12-27.md`](docs/rapport-nuit-2026-12-
   chaque token recalcule toute la séquence. RSS pic 4,21 Gio ; int8 dynamique
   torch OOM sur 6 Gio. La boucle CPU exige un cache par itération (SGLang GPU
   l'a, HF non) ou un portage llama.cpp/GGUF.
+- **llama.cpp : couches virtuelles = cache par itération presque gratuit.**
+  Append des slots virtuels après les couches physiques, poids partagés via
+  `layer_reuse`, état KV/DeltaNet propre à chaque slot : le decode loopé CPU
+  passe de 0,23 tok/s (HF sans cache) à plusieurs tok/s en Q4, RSS +~10 Mo
+  par passe. Même patron que les couches virtuelles SGLang et que GLM_LOOP
+  en amont. Attention au bloc MTP dans le compte de couches du GGUF.

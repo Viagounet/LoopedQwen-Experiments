@@ -1,0 +1,2 @@
+| qwen35 2B Q4_K - Medium        |   1.22 GiB |     1.94 B | CPU        |       4 |            pp64 |          3.54 ± 0.87 |
+| qwen35 2B Q4_K - Medium        |   1.22 GiB |     1.94 B | CPU        |       4 |            tg32 |          2.20 ± 2.93 |
