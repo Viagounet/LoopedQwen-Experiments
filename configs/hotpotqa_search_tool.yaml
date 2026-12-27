@@ -1,0 +1,7 @@
+# Tool of the agentic HotpotQA rollout (multi_turn.tool_config_path); same sizes as the evaluation.
+tools:
+  - class_name: looped_qwen.search_tool.SearchTool
+    config:
+      type: native
+      top_k: 3
+      snippet_chars: 700

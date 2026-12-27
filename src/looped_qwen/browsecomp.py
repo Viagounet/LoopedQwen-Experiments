@@ -418,7 +418,7 @@ def summarize(rows: Sequence[Mapping[str, Any]], expected: int) -> dict[str, Any
     return summary
 
 
-def plot_summary(summary: Mapping[str, Any], path: Any) -> None:
+def plot_summary(summary: Mapping[str, Any], path: Any, title: str = "BrowseComp-Plus, BM25 agent") -> None:
     from matplotlib.figure import Figure
 
     names = {"correct": "exact match", "f1": "token F1", "format": "own 'Final answer:'",
@@ -436,7 +436,7 @@ def plot_summary(summary: Mapping[str, Any], path: Any) -> None:
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     partial = "" if summary["complete"] else ", partial"
-    ax.set_title(f"BrowseComp-Plus, BM25 agent (n={summary['n']}{partial}, 95% intervals)", fontsize=10)
+    ax.set_title(f"{title} (n={summary['n']}{partial}, 95% intervals)", fontsize=10)
     fig.savefig(path, dpi=150, facecolor="white")
 
 

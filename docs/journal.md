@@ -175,3 +175,31 @@ full FT K3 α=0,5 (2,50 $) : reward train −0,048 → 0,174. Éval split 230 av
 EM 0,9→1,3 % (ns), format 1,7→81,3 %, forcées 97,4→9,1 %, recherches 3,93→1,43,
 answer_in_docs 17,0→13,5 %, reward −0,030→0,133. Le modèle apprend à conclure,
 pas encore à mieux chercher. Suite : LoRA (consigne Ismaël), non lancé.
+
+## 2026-12-27 — HotpotQA agentique, GRPO LoRA loopé K=3 contre témoin (préparé)
+
+Code, configs et tests écrits, rien lancé sur Modal. Plan : deux runs en parallèle de 72 steps
+(plafond 9,84 $ chacun), récompense F1 + 0,1·format, LoRA rang 32. Détail :
+[`hotpotqa-agentique.md`](hotpotqa-agentique.md).
+
+Résultats ci-dessous.
+
+### Résultats HotpotQA (2026-12-27, après-midi)
+
+Smoke K3 2 steps OK (0,62 $) : LoRA rang 32 + merge SGLang + checkpoint fusionné complet.
+Éval avant (n=500, temp 0) : K3 EM 35,4 % / F1 0,446 / format 75,0 % / 2,16 recherches ;
+témoin EM 31,2 % / F1 0,400 / format 60,2 % / 2,11 recherches.
+Trains parallèles 72 steps, batch 16×4, LoRA lr 1e-5, reward F1 + 0,1·format :
+K3 7,11 $ réel, témoin 6,84 $ (conteneur témoin préempté après le step 9, relancé de zéro
+par Modal dans un répertoire `-2` ; premier essai ~1,1 $ en plus, total témoin ~7,9 $ < 10 $).
+Reward train 10 derniers steps : K3 0,493, témoin 0,437.
+Éval après : K3 EM 37,8 % / F1 0,462 / format 99,2 % / 1,04 recherche ;
+témoin EM 34,0 % / F1 0,420 / format 99,2 % / 1,04 recherche.
+Différences appariées : après−avant reward +0,040 [0,002 ; 0,079] K3, +0,059 [0,020 ; 0,098]
+témoin ; K3−témoin après EM +3,8 pts [0,2 ; 7,6], F1 +0,042 [0,006 ; 0,079] ;
+diff-in-diff EM −0,4 pt [−5,6 ; +4,8] : l'avantage K3 existait avant le train, le GRPO
+améliore les deux bras pareil. Sans pénalité de recherche, les deux bras passent quand
+même de ~2,1 à 1,04 recherches (answer_in_docs 70,8→56,8 % K3) : une recherche suffit
+souvent, F1 ne récompense pas la vérification. Détail : logs/comparison/hotpotqa-summary.md,
+décomposition tokens/temps/mémoire : logs/comparison/metrics-decomposition.md
+(scripts/metrics_decomposition.py ; prefill/decode et VRAM rollout non loggés par verl).

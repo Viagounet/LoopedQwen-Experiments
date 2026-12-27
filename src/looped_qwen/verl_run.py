@@ -13,6 +13,9 @@ from .browsecomp import (
     BM25Index, corpus_documents, download_corpus, initial_messages, load_question_rows, readable_examples, split_rows,
 )
 from .config import LoopConfig
+from .hotpotqa import VAL_QUESTIONS as HOTPOTQA_VAL_QUESTIONS
+from .hotpotqa import corpus_documents as hotpotqa_documents
+from .hotpotqa import load_data, split_examples
 from .logging_utils import RunLogger, append_bytes, read_jsonl
 from .verl_plugin import LOOP_ENV, loop_to_json, sglang_text_config_override
 
@@ -24,6 +27,10 @@ BROWSECOMP_TOOL_CONFIG = "browsecomp_search_tool.yaml"
 BROWSECOMP_DATA_SOURCE = "browsecomp-plus"
 #: Four searches and one answer: ``multi_turn.max_assistant_turns`` of the config, minus one.
 BROWSECOMP_MAX_SEARCHES = 4
+HOTPOTQA_CONFIG_NAME = "verl_grpo_hotpotqa"
+HOTPOTQA_TOOL_CONFIG = "hotpotqa_search_tool.yaml"
+HOTPOTQA_DATA_SOURCE = "hotpotqa"
+HOTPOTQA_MAX_SEARCHES = 4
 
 #: Phases of a step, in verl's timer names. The rule-based reward is computed inside `gen`
 #: (its mean time per sample is `timing_s/agent_loop/compute_score/mean`).
@@ -136,6 +143,48 @@ def prepare_browsecomp(
     return paths
 
 
+def hotpotqa_row(example: Mapping[str, str], split: str, index: int) -> dict[str, Any]:
+    """One verl example of agentic HotpotQA: same messages and tool as BrowseComp's."""
+    return {
+        "data_source": HOTPOTQA_DATA_SOURCE,
+        "agent_name": "tool_agent",
+        "prompt": initial_messages(example["question"], HOTPOTQA_MAX_SEARCHES),
+        "ability": "agentic_search",
+        "reward_model": {"style": "rule", "ground_truth": example["answer"]},
+        "extra_info": {
+            "split": split, "index": index, "id": example["id"], "need_tools_kwargs": True,
+            "tools_kwargs": {"search": {"create_kwargs": {"ground_truth": example["answer"]}}},
+        },
+    }
+
+
+def write_hotpotqa_parquet(directory: PathLike, data: Any, val_size: int = HOTPOTQA_VAL_QUESTIONS) -> tuple[Path, Path]:
+    """Training pool of the fixed split, its first ``val_size`` questions kept for validation.
+
+    The evaluation questions are never written.
+    """
+    from datasets import Dataset
+
+    examples = split_examples(data, val_n=val_size)
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    paths = directory / "train.parquet", directory / "val.parquet"
+    for path, split in zip(paths, ("train", "val")):
+        Dataset.from_list([hotpotqa_row(e, split, i) for i, e in enumerate(examples[split])]).to_parquet(str(path))
+    return paths
+
+
+def prepare_hotpotqa(
+    data_dir: PathLike, index_dir: PathLike, val_size: int = HOTPOTQA_VAL_QUESTIONS
+) -> tuple[Path, Path, int]:
+    """Parquet files, on-disk BM25 index and its number of paragraphs, before verl starts."""
+    data = load_data()
+    train, val = write_hotpotqa_parquet(data_dir, data, val_size)
+    Path(index_dir).mkdir(parents=True, exist_ok=True)
+    index = BM25Index(hotpotqa_documents(data.select_columns(["context"])), path=str(index_dir))
+    return train, val, index.size
+
+
 # --- launch ---------------------------------------------------------------------------------
 
 
@@ -161,15 +210,19 @@ def build_command(
     config_name: str = CONFIG_NAME,
     reward_file: str = "grpo.py",
     tool_config: Optional[str] = None,
+    save_freq: Optional[int] = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Command and extra environment; ``loop=None`` trains the unmodified model.
 
     The defaults are the GSM8K run. ``tool_config`` names a tool file of ``config_dir``.
 
-    verl writes under ``run_dir``. ``save_model`` keeps the weights at mid-run and at the end.
+    verl writes under ``run_dir``. ``save_model`` keeps the weights at mid-run and at the end,
+    or every ``save_freq`` steps and at the end if it is given.
     """
     if steps < 1:
         raise ValueError("steps must be >= 1")
+    if save_freq is not None and save_freq < 1:
+        raise ValueError("save_freq must be >= 1")
     if loop is not None and loop.iterations < 2:
         raise ValueError("use loop=None for the unmodified model")
     package = Path(__file__).resolve().parent
@@ -196,7 +249,7 @@ def build_command(
     }
     if save_model:
         # verl always saves the last step too: 25 and 50 for 50 steps.
-        arguments.append(f"trainer.save_freq={(steps + 1) // 2}")
+        arguments.append(f"trainer.save_freq={save_freq or (steps + 1) // 2}")
     if loop is not None:
         arguments += [
             "actor_rollout_ref.model.external_lib=looped_qwen.verl_external",
@@ -351,6 +404,8 @@ def report_options(run_dir: PathLike) -> dict[str, Any]:
     config = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if config.get("task") == BROWSECOMP_DATA_SOURCE:
         return {"task": "BrowseComp-Plus", "examples": False}
+    if config.get("task") == HOTPOTQA_DATA_SOURCE:
+        return {"task": "HotpotQA", "examples": True}  # a public dataset
     return {}
 
 

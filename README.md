@@ -30,7 +30,9 @@ Documentation :
 * [`docs/journal.md`](docs/journal.md) : chronologie du projet ;
 * [`docs/design.md`](docs/design.md) : choix de design et risques de la boucle ;
 * [`docs/benchmarks_grpo.md`](docs/benchmarks_grpo.md) : protocole, tailles, coûts, commandes ;
-* [`docs/verl_sglang.md`](docs/verl_sglang.md) : patch SGLang, plugin verl, étapes de validation.
+* [`docs/verl_sglang.md`](docs/verl_sglang.md) : patch SGLang, plugin verl, étapes de validation ;
+* [`docs/browsecomp-agentique.md`](docs/browsecomp-agentique.md) : agent BM25 et GRPO sur BrowseComp-Plus ;
+* [`docs/hotpotqa-agentique.md`](docs/hotpotqa-agentique.md) : GRPO LoRA agentique sur HotpotQA, loopé contre témoin.
 
 ## Utilisation
 
@@ -172,6 +174,7 @@ patches/                           patch SGLang v1.0.0
 scripts/
   eval_perplexity.py, run_benchmarks.py, bench_speed.py        exécution locale
   modal_eval.py, modal_benchmarks.py, modal_verl_grpo.py       exécution sur Modal
+  modal_hotpotqa_grpo.py, modal_hotpotqa.py, analyze_hotpotqa.py   HotpotQA agentique
   make_unrolled_checkpoint.py, estimate_costs.py, recover_run.py   outils
 tests/                 faux modèles + tests pytest (CPU)
 docs/                  design, protocole et coûts, SGLang / verl
