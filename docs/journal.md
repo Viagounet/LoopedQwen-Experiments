@@ -203,3 +203,31 @@ même de ~2,1 à 1,04 recherches (answer_in_docs 70,8→56,8 % K3) : une recherc
 souvent, F1 ne récompense pas la vérification. Détail : logs/comparison/hotpotqa-summary.md,
 décomposition tokens/temps/mémoire : logs/comparison/metrics-decomposition.md
 (scripts/metrics_decomposition.py ; prefill/decode et VRAM rollout non loggés par verl).
+
+## 2026-12-27 — Push HotpotQA, README straightforward, validation courte
+
+Push du batch HotpotQA en deux commits (snapshot 7,5 Mo > limite 413) :
+`52e7cef` + `1a482fa`, 368 fichiers, PNG/générations exclus. README : section
+« Lancer un entraînement GRPO (le processus straightforward) » — choix de K par
+`--loop DÉBUT-FIN:K:ALPHA`, LoRA ou full FT par `--overrides`, coûts mesurés,
+logs/checkpoints ; poussée en `dc04001`. Validation courte GRPO LoRA HotpotQA
+demandée par Ismaël (« pas beaucoup de steps, juste s'assurer que ça plante pas ») :
+5 steps K=3, reward 0,224 → 0,375, checkpoint step 5 fusionné complet,
+0,91 $ réel (`logs/2026-12-27_163808_grpo-hotpotqa-validation-courte/`).
+Pipeline de bout en bout OK. Suite : tests CPU.
+
+## 2026-12-27 — Tests CPU (VM 4 vCPU partagés, ~6 Gio RAM)
+
+Qwen3.5-2B-Base bf16 (1,88B params, poids 4,5 Go, RSS pic 4,21 Gio), prompt
+128 tokens, 8 tokens générés, 4 threads, prefill médiane de 3
+(`scripts/bench_cpu.py`, `logs/2026-12-27_172126_bench-cpu/`) :
+baseline avec cache prefill 30,2 tok/s, decode 1,57 tok/s ; loopé 8–11 K=2
+prefill 30,5 tok/s (bruit CPU partagé, l'écart attendu ~+17 % de couches est
+dans le bruit), decode 0,23 tok/s ; K=3 prefill 29,0, decode 0,16 tok/s.
+Le decode loopé HF recalcule toute la séquence à chaque token (pas de cache
+par construction) : ~7–10× plus lent que le baseline caché, et ça empire avec
+la longueur. Le cache par itération n'existe que dans SGLang patché (GPU).
+Quantification int8 dynamique torch : OOM-kill sur cette VM (copie des poids
+pendant la quantification, pic > 6 Gio). Pour du CPU utilisable : GGUF Q4 via
+llama.cpp sur une vraie machine (Mac/Linux d'Ismaël), mais la boucle n'y est
+pas implémentée ; ou porter le cache par itération dans le wrapper HF.

@@ -1,0 +1,9 @@
+{
+ "model": "Qwen/Qwen3.5-2B-Base",
+ "dtype": "bfloat16",
+ "window": "8-11",
+ "alpha": 0.5,
+ "prompt_tokens": 128,
+ "new_tokens": 8,
+ "threads": 4
+}

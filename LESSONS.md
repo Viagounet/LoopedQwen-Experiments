@@ -231,3 +231,9 @@ Rapport complet : [`docs/rapport-nuit-2026-12-27.md`](docs/rapport-nuit-2026-12-
   LoRA rang 32 merge=true fonctionne avec le patch SGLang ; checkpoint exporté fusionné.
   Un conteneur préempté repart de zéro dans un répertoire `-2` (checkpoints du premier
   essai orphelins, coût du premier essai en plus du coût loggé).
+- **CPU : le loopé HF sans cache est inutilisable en decode, le prefill va bien.**
+  VM 4 vCPU partagés, bf16 : prefill ~30 tok/s baseline comme K=2/K=3 (bruit),
+  decode baseline caché 1,57 tok/s contre 0,23 (K=2) / 0,16 (K=3) tok/s car
+  chaque token recalcule toute la séquence. RSS pic 4,21 Gio ; int8 dynamique
+  torch OOM sur 6 Gio. La boucle CPU exige un cache par itération (SGLang GPU
+  l'a, HF non) ou un portage llama.cpp/GGUF.
