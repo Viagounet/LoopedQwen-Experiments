@@ -3,7 +3,7 @@
 Transformer **Qwen3.5-2B** en *looped transformer* (profondeur récurrente) en réappliquant
 un bloc de couches existant plusieurs fois — **premier test sans entraînement**.
 
-> **État au 2026-12-26 au soir : parité GPU et vitesse validées, benchmarks en cours.**
+> **État au 2026-12-27 : fenêtre 8–11 gagnante, GRPO et agentique validés.**
 > SGLang patché contre HF : écarts moyens de logits ≈ 0,011/0,004 (baseline et K=2, α=0,5).
 > Génération SGLang batch 32 : 543 tok/s baseline, 469 K=2 (−14 %), 419 K=3 (−23 %).
 > GRPO verl + SGLang écrit, pas encore lancé. Synthèse : [`LESSONS.md`](LESSONS.md),
@@ -54,6 +54,105 @@ with torch.inference_mode():
 Le wrapper réutilise les modules du modèle chargé (embeddings, couches, norme finale,
 `lm_head`) sans copier de poids ; il remplace temporairement les couches de la fenêtre par
 des proxies le temps d'un appel, puis restaure le modèle.
+
+## Lancer un entraînement GRPO (le processus straightforward)
+
+Tout se lance depuis la racine du repo, sur Modal (A100-80GB), avec verl + SGLang patché.
+Le nombre de boucles se choisit par `--loop DÉBUT-FIN:K:ALPHA` : fenêtre de couches
+bouclée, `K` passages, amortissement `alpha`. Exemples : `8-11:2:0.5` (fenêtre gagnante
+en K=2), `8-11:3:0.5` (K=3), `12-15:2:0.5`. `--loop baseline` entraîne le modèle
+**sans boucle** (témoin). K=1/alpha=1 redonne le modèle d'origine.
+
+### Prérequis (une fois)
+
+```bash
+pip install -e ".[dev,bench]" modal
+modal setup            # compte Modal ; les poids HF et les runs vivent dans des Volumes
+pytest                 # tests CPU, aucun GPU requis
+```
+
+### 1. Choisir la tâche
+
+| Tâche | Script | Défaut | Reward |
+|---|---|---|---|
+| GSM8K (maths, 1 tour) | `scripts/modal_verl_grpo.py` | full FT, lr 1e-6 | réponse exacte + format |
+| HotpotQA agentique (recherche BM25, tool natif Qwen) | `scripts/modal_hotpotqa_grpo.py` | **LoRA** rang 32, lr 1e-5 | F1 + 0,1·format |
+| BrowseComp-Plus agentique (BM25) | `scripts/modal_browsecomp_grpo.py` | full FT, lr 1e-6 | dense (voir doc) |
+
+### 2. Smoke test d'abord (2 steps, ~0,6 $ mesuré sur HotpotQA)
+
+```bash
+modal run --detach scripts/modal_hotpotqa_grpo.py \
+    --name grpo-hotpotqa-smoke --loop 8-11:3:0.5 --steps 2 \
+    --timeout-minutes 40 --budget-usd 70
+```
+
+### 3. Run réel
+
+```bash
+# HotpotQA, LoRA (défaut de la config), K=3, 72 steps — 7,11 $ réels mesurés
+modal run --detach scripts/modal_hotpotqa_grpo.py \
+    --name grpo-hotpotqa-k3 --loop 8-11:3:0.5 --steps 72 \
+    --save-freq 20 --timeout-minutes 165 --budget-usd 70
+
+# Le témoin non bouclé, même protocole
+modal run --detach scripts/modal_hotpotqa_grpo.py \
+    --name grpo-hotpotqa-temoin --loop baseline --steps 72 \
+    --save-freq 20 --timeout-minutes 165 --budget-usd 70
+
+# GSM8K, full fine-tuning (défaut), K=2, 50 steps — 3,07 $ réels mesurés
+modal run --detach scripts/modal_verl_grpo.py \
+    --name grpo-gsm8k-k2 --loop 8-11:2:0.5 --steps 50 --save-model \
+    --timeout-minutes 90 --budget-usd 70
+```
+
+### 4. LoRA ou pas LoRA
+
+Le choix se fait par surcharge Hydra (`--overrides`), sans toucher aux configs :
+
+```bash
+# Passer HotpotQA en full fine-tuning (lora_rank=0 désactive LoRA dans verl)
+--overrides "actor_rollout_ref.model.lora_rank=0 actor_rollout_ref.actor.optim.lr=1e-6"
+
+# Passer GSM8K (ou BrowseComp) en LoRA rang 32
+--overrides "actor_rollout_ref.model.lora_rank=32 actor_rollout_ref.model.lora_alpha=64 actor_rollout_ref.model.target_modules=all-linear actor_rollout_ref.model.lora.merge=true actor_rollout_ref.actor.optim.lr=1e-5"
+```
+
+Règles mesurées : LoRA lr 1e-5, full FT lr 1e-6 ; `lora.merge=true` est requis pour que
+SGLang reçoive des poids fusionnés. Le checkpoint exporté est un modèle complet fusionné,
+pas un adaptateur seul (pas de reprise LoRA).
+
+### 5. Modèle de départ, budget, garde-fous
+
+* `--model-id` : un modèle HF (`Qwen/Qwen3.5-2B-Base`, défaut GSM8K) ou un checkpoint du
+  Volume (`/runs/<run>/checkpoints/global_step_N/actor/huggingface` ; défaut HotpotQA =
+  checkpoint GRPO GSM8K fenêtre 8–11).
+* `--budget-usd` est un plafond **cumulé** sur tous les runs loggés du repo : le lancement
+  est refusé si plafond du run + déjà dépensé dépasse cette valeur. Le plafond d'un run
+  vient de `--timeout-minutes` (A100-80GB ≈ 0,000994 $/s tout compris).
+* Coûts réels mesurés : smoke 2 steps 0,62 $, GRPO GSM8K 50 steps 3,07 $, GRPO HotpotQA
+  72 steps 7,11 $ (K=3) / 6,84 $ (témoin), éval agentique n=500 ≈ 0,1–0,2 $ sur L4.
+* `--detach` : le run survit au client. Si le client meurt :
+  `python scripts/recover_run.py <run>` rapatrie les logs du Volume.
+
+### 6. Où sont les résultats
+
+Chaque run écrit `logs/<date>_<name>/` : `config.json`, `metrics.jsonl` (reward par step),
+`generations.jsonl`, `figures/` (courbes reward/validation), `cost.json` (coût réel),
+`notes.md`, `verl/` (logs bruts). Les checkpoints vivent sur le Volume Modal
+`looped-qwen-runs`, sous `/runs/<run>/checkpoints/global_step_N/actor/huggingface`
+(steps de `--save-freq`, plus le dernier). Évaluer un checkpoint HotpotQA :
+
+```bash
+modal run --detach scripts/modal_hotpotqa.py::agent \
+    --name hotpotqa-eval --n 500 --config 8-11:3:0.5 \
+    --model-id /runs/<run>/checkpoints/global_step_72/actor/huggingface
+```
+
+Détails par tâche : [`docs/benchmarks_grpo.md`](docs/benchmarks_grpo.md),
+[`docs/hotpotqa-agentique.md`](docs/hotpotqa-agentique.md),
+[`docs/browsecomp-agentique.md`](docs/browsecomp-agentique.md). Leçons et résultats :
+[`LESSONS.md`](LESSONS.md), chronologie : [`docs/journal.md`](docs/journal.md).
 
 ## Installation
 
