@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from fake_generation import FakeTokenizer
 from looped_qwen import benchmarks as b
 from looped_qwen.benchmarks import BENCHMARKS, Example
 
@@ -98,6 +99,40 @@ def test_prompts_end_where_the_model_must_answer() -> None:
         assert prompt.endswith("Solution:" if name == "math" else "Answer:")
         assert "How many?" in prompt and not any(prompt.endswith(s) for s in bench.stop)
     assert "[T] text" in BENCHMARKS["hotpotqa"].prompt(example)
+
+
+def test_chat_prompts_are_zero_shot_and_use_the_training_template_call() -> None:
+    tokenizer = FakeTokenizer()  # asserts the arguments of apply_chat_template
+    example = Example("i", "How many?", "3", context="[T] text")
+    for name, bench in BENCHMARKS.items():
+        prompt = b.render_prompt(bench, example, tokenizer, "chat")
+        assert prompt == f"<user>{bench.chat(example)}</user><assistant><think></think>"
+        assert prompt.count("How many?") == 1
+        assert not any(shot in prompt for shot in ("bakery", "Solve for", "Mara Lindt"))
+        assert ("[T] text" in prompt) == (name == "hotpotqa")
+        assert b.render_prompt(bench, example, tokenizer) == bench.prompt(example)
+    assert "'#### <number>'" in BENCHMARKS["gsm8k"].chat(example)
+    assert "\\boxed{}" in BENCHMARKS["math"].chat(example)
+    with pytest.raises(ValueError, match="unknown format"):
+        b.render_prompt(BENCHMARKS["gsm8k"], example, tokenizer, "raw")
+
+
+def test_stop_criteria_per_format() -> None:
+    bench, tokenizer = BENCHMARKS["hotpotqa"], FakeTokenizer()
+    assert b.stop_criteria(bench, tokenizer, "fewshot") == (("\n",), (31,))
+    assert b.stop_criteria(bench, tokenizer, "chat") == ((), (31, 30))  # unknown tokens are ignored
+
+
+@pytest.mark.parametrize(
+    "name, text, expected",
+    [
+        ("gsm8k", "\n\nShe has 14 left.\n#### 14", "14"),
+        ("math", "So $x=6$.\n\n$$\\boxed{6}$$", "6"),
+        ("hotpotqa", "\n\nVarland\n", "Varland"),
+    ],
+)
+def test_chat_style_answers_are_parsed(name, text, expected) -> None:
+    assert BENCHMARKS[name].extract(text) == expected
 
 
 def test_sampling_is_seeded_and_capped() -> None:

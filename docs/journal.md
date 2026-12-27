@@ -102,3 +102,42 @@ le détail chiffré dans `logs/<run>/`.
   - Suite proposée : balayage α/K et fenêtre sans entraînement et sur les
     checkpoints, diagnostics mécanistiques (≈ 1,1 $ à eux deux), puis graine 2
     (≈ 6,6 $) ou continued pretraining léger.
+
+## Nuit du 2026-12-27 (autonomie)
+
+- Sweep α/K/fenêtre training-free : **fenêtre 8–11 K2 α=0,5 à parité ou
+  au-dessus partout** ; confirmée à n=500 : **+2,4 points [+0,5 ; +4,2]
+  sur 1 500 items appariés** contre non loopé (GSM8K 66,2/64,4, MATH
+  37,2/37,0, HotpotQA 48,4/43,2). K≥3 dégrade même à α=1/K.
+- Checkpoint GRPO loopé en K1 = niveau témoin GRPO : GRPO n'a pas appris
+  à boucler.
+- SFT fenêtre seule implémentée (`scripts/modal_sft.py`) : loopé devant
+  témoin SFT dans toutes les variantes, ablation K1 < K2. Fewshot
+  110 steps lr 5e-6 : 61,8/37,8/50,0 (n=500) contre témoin
+  58,8/37,0/44,0 ; lr 1e-5 : 62,8/37,6/49,6 contre 57,2/36,6/46,6.
+  SFT GSM8K seule dégrade GSM8K few-shot des deux bras.
+- Rapport : `docs/rapport-nuit-2026-12-27.md`. Garde-fou ≈ 22,9 $/25 $.
+
+## Matin du 2026-12-27 — GRPO sur la fenêtre 8–11
+
+- **07 h 03 – 07 h 55** — **GRPO 50 steps sur fenêtre 8–11, K=2, α=0,5**
+  (`logs/2026-12-27_070354_grpo-fenetre-8-11/`, 3,07 $ réels), même
+  protocole que les runs de la nuit (32 prompts × 8 rollouts, seed 0).
+  Reward des 10 derniers steps : **0,880**, contre 0,877 pour le témoin
+  non loopé et 0,853 pour l'ancienne fenêtre 12–15.
+- **07 h 55 – 08 h 10** — **Benchmarks n=500 des deux bras GRPO**
+  (`logs/2026-12-27_075547_bench-grpo-8-11-n500/`, 0,15 $ ;
+  `logs/2026-12-27_080347_bench-grpo-baseline-n500/`, 0,13 $).
+  Loopé 8–11 + GRPO contre témoin non loopé + GRPO : GSM8K **71,2 / 69,6**,
+  MATH **38,6 / 36,4**, HotpotQA EM **46,8 / 44,6** (F1 0,599 / 0,569).
+  Moyenne des trois tâches : **52,2 contre 50,2, soit +2,0 points** pour
+  la boucle après GRPO, contre +2,4 en training-free.
+- Lecture : sur une fenêtre qui part déjà devant, le GRPO conserve
+  l'avantage au lieu de le gommer (contrairement au scénario
+  Sukthanker sur boucle en retard) ; il le déplace vers GSM8K, la tâche
+  entraînée, et HotpotQA recule de 48,4 (training-free) à 46,8 tout en
+  restant au-dessus du témoin. Limites : une seule graine, écarts par
+  tâche dans les IC individuels, c'est la régularité sur trois tâches
+  qui parle. Figures : `logs/comparison/reward-grpo-8-11.png`,
+  `logs/comparison/bench-grpo-8-11-n500.png`,
+  `logs/comparison/grpo-8-11-vs-temoin-n500.png`.

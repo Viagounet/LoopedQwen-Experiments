@@ -6,7 +6,7 @@ import argparse
 from typing import Any, Mapping
 
 from .bench_runner import BASELINE_NOCACHE, DEFAULT_CONFIGS, parse_config
-from .benchmarks import BENCHMARKS
+from .benchmarks import BENCHMARKS, FORMATS
 from .costs import recompute_seconds, sglang_seconds
 
 #: ASSUMED: image start, download (first run) and model load.
@@ -28,6 +28,7 @@ def add_benchmark_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--top-p", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--format", choices=FORMATS, default="fewshot", help="chat: zero-shot, chat template of GRPO/SFT")
     parser.add_argument("--backend", choices=("hf", "sglang"), default="hf", help="sglang: cached loop, needs the patch")
     parser.add_argument("--gpu", default="L4", help="GPU of the cost estimate (and of the Modal run)")
 
@@ -35,7 +36,7 @@ def add_benchmark_arguments(parser: argparse.ArgumentParser) -> None:
 def make_plan(
     benchmarks: list[str], configs: list[str], n: int = 0, max_new_tokens: int = 0, batch_size: int = 16,
     temperature: float = 0.0, top_p: float = 1.0, seed: int = 0, model_id: str = "Qwen/Qwen3.5-2B-Base",
-    backend: str = "hf",
+    backend: str = "hf", prompt_format: str = "fewshot",
 ) -> dict[str, Any]:
     """Validated, JSON-serialisable description of a run."""
     unknown = set(benchmarks) - set(BENCHMARKS)
@@ -43,6 +44,8 @@ def make_plan(
         raise ValueError(f"unknown or missing benchmarks {sorted(unknown)}; known: {sorted(BENCHMARKS)}")
     if backend not in ("hf", "sglang"):
         raise ValueError(f"unknown backend {backend!r}")
+    if prompt_format not in FORMATS:
+        raise ValueError(f"unknown format {prompt_format!r}; known: {FORMATS}")
     if backend == "sglang":  # it always caches: the cache-free baseline does not exist there
         configs = [c for c in configs if c != BASELINE_NOCACHE]
     if not configs:
@@ -52,7 +55,7 @@ def make_plan(
     if n < 0 or max_new_tokens < 0 or batch_size < 1:
         raise ValueError("n and max_new_tokens must be >= 0, batch_size >= 1")
     return {
-        "model_id": model_id, "backend": backend, "benchmarks": benchmarks, "configs": configs,
+        "model_id": model_id, "backend": backend, "format": prompt_format, "benchmarks": benchmarks, "configs": configs,
         "sizes": {b: n or BENCHMARKS[b].default_n for b in benchmarks},
         "max_new_tokens": {b: max_new_tokens or BENCHMARKS[b].max_new_tokens for b in benchmarks},
         "batch_size": batch_size, "temperature": temperature, "top_p": top_p, "seed": seed,
@@ -62,7 +65,7 @@ def make_plan(
 def plan_from_args(args: argparse.Namespace) -> dict[str, Any]:
     return make_plan(
         args.benchmarks, args.configs, args.n, args.max_new_tokens, args.batch_size, args.temperature, args.top_p,
-        args.seed, args.model_id, args.backend,
+        args.seed, args.model_id, args.backend, args.format,
     )
 
 

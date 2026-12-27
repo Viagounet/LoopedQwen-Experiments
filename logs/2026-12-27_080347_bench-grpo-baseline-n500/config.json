@@ -1,0 +1,27 @@
+{
+  "model_id": "/runs/2026-12-27_000937_grpo-baseline/checkpoints/global_step_50/actor/huggingface",
+  "backend": "sglang",
+  "format": "fewshot",
+  "benchmarks": [
+    "gsm8k",
+    "math",
+    "hotpotqa"
+  ],
+  "configs": [
+    "baseline-cache"
+  ],
+  "sizes": {
+    "gsm8k": 500,
+    "math": 500,
+    "hotpotqa": 500
+  },
+  "max_new_tokens": {
+    "gsm8k": 384,
+    "math": 384,
+    "hotpotqa": 64
+  },
+  "batch_size": 64,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "seed": 0
+}

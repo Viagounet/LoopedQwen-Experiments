@@ -124,6 +124,16 @@ def grpo_run_seconds(gpu: str, steps: int, extra_layers: int = 0) -> float:
     return startup + steps * step
 
 
+def sft_run_seconds(steps: int, batch_size: int, extra_layers: int = 0) -> float:
+    """SFT run of ``scripts/modal_sft.py`` on an A100. ASSUMED constants, not measured.
+
+    1500 tokens/s is below what the speed run measured for a forward and backward on an L4
+    (1700 to 1900), and examples are taken to be 700 tokens long once padded.
+    """
+    startup_and_save = 600.0
+    return startup_and_save + steps * batch_size * 700 / 1500.0 * (NUM_LAYERS + extra_layers) / NUM_LAYERS
+
+
 def spent_usd(logs_root: Union[str, Path] = "logs") -> float:
     """Total of the runs recorded in ``logs/*/cost.json`` (actual cost, else its ceiling)."""
     total = 0.0

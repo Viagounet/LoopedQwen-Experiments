@@ -1,0 +1,12 @@
+{
+  "model_id": "Qwen/Qwen3.5-2B-Base",
+  "loop": "{\"start_layer\": 8, \"num_layers\": 4, \"alphas\": [0.5, 0.5]}",
+  "steps": 50,
+  "seed": 0,
+  "val_size": 64,
+  "save_model": true,
+  "overrides": [],
+  "gpu": "A100-80GB",
+  "verl_commit": "8cbf2fe24c5eaf359170a88ca4c6ef715411b9d3",
+  "sglang": "1.0.0"
+}

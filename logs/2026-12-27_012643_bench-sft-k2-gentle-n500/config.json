@@ -1,0 +1,25 @@
+{
+  "model_id": "/runs/2026-12-27_011314_sft-k2-w811-gentle/checkpoints/final",
+  "backend": "sglang",
+  "format": "fewshot",
+  "benchmarks": [
+    "math",
+    "hotpotqa"
+  ],
+  "configs": [
+    "8-11:2:0.5",
+    "8-11:1:1"
+  ],
+  "sizes": {
+    "math": 500,
+    "hotpotqa": 500
+  },
+  "max_new_tokens": {
+    "math": 384,
+    "hotpotqa": 64
+  },
+  "batch_size": 64,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "seed": 0
+}

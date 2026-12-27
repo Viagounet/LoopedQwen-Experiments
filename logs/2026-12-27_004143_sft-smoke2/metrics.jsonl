@@ -1,0 +1,4 @@
+{"kind": "sft_val", "step": 0, "val_loss": 0.9691263368945706}
+{"kind": "sft_step", "step": 1, "loss": 0.9080067124477652, "lr": 1e-05, "grad_norm": 10.215388298034668, "tokens_per_second": 116.71297774611398, "seconds": 64.722879545, "loss_tokens": 1376, "micro_batch_size": 16, "iter1_update_rel": 1.4344842433929443, "iter1_rms_out": 0.1758151799440384, "iter2_update_rel": 0.9639562368392944, "iter2_rms_out": 0.23795150220394135, "peak_memory_gb": 9.02202368}
+{"kind": "sft_step", "step": 2, "loss": 0.8451118650029621, "lr": 1e-05, "grad_norm": 7.884943008422852, "tokens_per_second": 7321.864325016053, "seconds": 1.0356651889999853, "loss_tokens": 1477, "micro_batch_size": 16, "iter1_update_rel": 1.4380993843078613, "iter1_rms_out": 0.17557166516780853, "iter2_update_rel": 0.9661263227462769, "iter2_rms_out": 0.2378907948732376, "peak_memory_gb": 10.840776192}
+{"kind": "sft_val", "step": 2, "val_loss": 0.6955224291960893}

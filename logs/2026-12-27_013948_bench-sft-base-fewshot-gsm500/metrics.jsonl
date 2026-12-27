@@ -1,0 +1,9 @@
+{"kind": "batch", "benchmark": "gsm8k", "config": "baseline-cache", "examples": 64, "seconds": 30.5649851, "steps": 129, "new_tokens": 3924, "positions_processed": 25102, "loop_iterations": 1}
+{"kind": "batch", "benchmark": "gsm8k", "config": "baseline-cache", "examples": 64, "seconds": 5.781666137999991, "steps": 147, "new_tokens": 4771, "positions_processed": 26488, "loop_iterations": 1}
+{"kind": "batch", "benchmark": "gsm8k", "config": "baseline-cache", "examples": 64, "seconds": 6.344028539999982, "steps": 208, "new_tokens": 4324, "positions_processed": 26469, "loop_iterations": 1}
+{"kind": "batch", "benchmark": "gsm8k", "config": "baseline-cache", "examples": 64, "seconds": 9.602080822000005, "steps": 384, "new_tokens": 5505, "positions_processed": 28096, "loop_iterations": 1}
+{"kind": "batch", "benchmark": "gsm8k", "config": "baseline-cache", "examples": 64, "seconds": 7.130976984, "steps": 210, "new_tokens": 5719, "positions_processed": 28709, "loop_iterations": 1}
+{"kind": "batch", "benchmark": "gsm8k", "config": "baseline-cache", "examples": 64, "seconds": 9.885662777000022, "steps": 384, "new_tokens": 6092, "positions_processed": 29597, "loop_iterations": 1}
+{"kind": "batch", "benchmark": "gsm8k", "config": "baseline-cache", "examples": 64, "seconds": 10.456752413999993, "steps": 384, "new_tokens": 7508, "positions_processed": 31865, "loop_iterations": 1}
+{"kind": "batch", "benchmark": "gsm8k", "config": "baseline-cache", "examples": 52, "seconds": 10.022730771999989, "steps": 384, "new_tokens": 6876, "positions_processed": 28236, "loop_iterations": 1}
+{"kind": "summary", "benchmark": "gsm8k", "config": "baseline-cache", "n": 500, "complete": true, "accuracy": 0.588, "ci_low": 0.5443465916629446, "ci_high": 0.6303115243948143, "format_rate": 0.992, "truncated_rate": 0.008, "mean_new_tokens": 89.438, "seconds": 89.78888354699998, "ms_per_token": 2.0078464086182604, "ms_per_step": 40.26407333946188}

@@ -1,0 +1,23 @@
+{
+  "model_id": "Qwen/Qwen3.5-2B-Base",
+  "loop": "baseline",
+  "window": "8-11",
+  "sft": {
+    "steps": 110,
+    "batch_size": 16,
+    "micro_batch_size": 16,
+    "max_length": 768,
+    "lr": 5e-06,
+    "warmup_steps": 10,
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "seed": 0,
+    "val_size": 64,
+    "train_all": false,
+    "gradient_checkpointing": true,
+    "data_format": "fewshot"
+  },
+  "gpu": "A100-80GB",
+  "transformers": "5.24.1",
+  "torch": "2.14.1"
+}

@@ -1,0 +1,21 @@
+{
+  "model_id": "/runs/2026-12-27_012917_sft-base-w811-fewshot/checkpoints/final",
+  "backend": "sglang",
+  "format": "fewshot",
+  "benchmarks": [
+    "gsm8k"
+  ],
+  "configs": [
+    "baseline-cache"
+  ],
+  "sizes": {
+    "gsm8k": 500
+  },
+  "max_new_tokens": {
+    "gsm8k": 384
+  },
+  "batch_size": 64,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "seed": 0
+}

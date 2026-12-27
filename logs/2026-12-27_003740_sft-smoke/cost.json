@@ -1,0 +1,11 @@
+{
+  "where": "modal",
+  "gpu": "A100-80GB",
+  "cpu_cores": 4.0,
+  "memory_gib": 32.0,
+  "expected_usd": 0.5374289991111111,
+  "ceiling_usd": 1.044528,
+  "timeout_s": 1200,
+  "status": "failed: RuntimeError",
+  "actual_usd": null
+}

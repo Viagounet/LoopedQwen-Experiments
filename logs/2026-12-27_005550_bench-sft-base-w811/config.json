@@ -1,0 +1,26 @@
+{
+  "model_id": "/runs/2026-12-27_004540_sft-base-w811/checkpoints/final",
+  "backend": "sglang",
+  "benchmarks": [
+    "gsm8k",
+    "math",
+    "hotpotqa"
+  ],
+  "configs": [
+    "baseline-cache"
+  ],
+  "sizes": {
+    "gsm8k": 200,
+    "math": 100,
+    "hotpotqa": 100
+  },
+  "max_new_tokens": {
+    "gsm8k": 384,
+    "math": 384,
+    "hotpotqa": 64
+  },
+  "batch_size": 64,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "seed": 0
+}

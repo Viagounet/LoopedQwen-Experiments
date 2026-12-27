@@ -290,6 +290,12 @@ s'effondre pas (similarité 0,14 contre 0,31).
     le tableau avant citation formelle. C'est la preuve la plus directe qu'**un signal
     dense de type SFT suffit** à rendre une boucle utile sur notre modèle, sans
     pré-entraînement continu.
+  * **Contre-exemple sur le même modèle.** Hu Z. et Zhang Y. (2026, arXiv:2611.19827)
+    bouclent les couches 13–20 de Qwen3.5-2B (deux passages, porte résiduelle apprise),
+    pour des embeddings multimodaux. Même entraînée, la boucle reste derrière un témoin
+    un seul passage entraîné à l'identique : 64,14 contre 64,60 sur MMEB-v2. Le gain
+    n'est pas automatique, même avec un signal dense, et le témoin entraîné à
+    l'identique est indispensable.
   * **Marchenko et al. (2026, arXiv:2610.00673)** reconvertissent Qwen3-1.7B-Base en
     modèle bouclé (T=3, 28 couches partagées).
     * Constat de départ, cité textuellement : « naively applying the Qwen3-1.7B-Base
@@ -641,6 +647,15 @@ les comportements induits par la boucle. Exemples :
       paramètres. Cette porte
       résout aussi le premier défaut relevé ci-dessus : avec α scalaire, le premier
       passage est amorti lui aussi.
+    * **Les modèles entraînés depuis zéro ont le même souci d'échelle.** Parcae (Prairie
+      et al., 2026) contraint la norme spectrale des paramètres d'injection pour éviter
+      l'explosion de l'état résiduel. Polyphase (Wang Z. et al., 2026,
+      arXiv:2612.39608, 23 décembre) s'en passe : il calcule K états voisins en
+      parallèle, repérés par une phase sinusoïdale. À paramètres et tokens égaux, il
+      bat Parcae de 140 M à 1,3 B paramètres : perte de validation −0,037 à −0,058,
+      LAMBADA +4,2 à +4,4 points. Ces deux papiers concernent l'entraînement depuis zéro,
+      pas la conversion d'un modèle existant. Ils confirment seulement que l'échelle de
+      l'état bouclé est *le* problème de stabilité, ce que α = 1/K traite à poids fixes.
 * **Fenêtre 12–15** : un seul motif, au milieu de la pile, avec une des 6 couches
   d'attention complète (15). Aucune autre fenêtre n'a été testée en benchmark. 8–11 se teste
   sans entraînement pour 0,1 $.
@@ -792,13 +807,31 @@ Tarifs des conteneurs (`costs.py`) : L4 ≈ 1,19 $/h, A100-80 Go ≈ 3,58 $/h. G
 | **P1** | **Balayage α/K et fenêtre, sans entraînement et sur les checkpoints entraînés** (SGLang, n=200/100/100) : base en K2 α=(1 ; 0,5), K3 α=⅓, K=1 α=0,5 (effet de l'amortissement seul), fenêtre 8–11 K2 α=0,5 ; **K2-G évalué en K=1 α=1 et en K=1 α=0,5** ; K2 au step 25 | ≈ 0,5 $ (≈ 25 min L4) | (a) K2-G en K=1 ≥ K2-G en K=2 (sur les 400 items) → **le GRPO n'a pas appris à se servir de la boucle** : on abandonne la voie « GRPO seul » au profit de P4. (b) Une config sans entraînement à moins d'un point de base-0 → elle remplace 12–15/0,5 pour la suite. (c) K3 α=⅓ ≫ K3 α=0,5 → l'analyse « demi-pas » tient, α = 1/K devient la règle. |
 | **P2** | **Run de diagnostics mécanistiques** M1–M6 (+ M7 sur CPU) | ≈ 0,6 $ | cos(Δ₁, Δ₂) > 0,9 et ratio ≈ 1 → la boucle n'ajoute presque rien : il faut de l'entraînement dense (P4). Portes saturées à l'itération 2 → piste d'un α par type de couche, ou d'une boucle sans les couches DeltaNet. L'itération 2 améliore le rang de la bonne réponse en logit lens → la capacité existe et il faut mieux l'exploiter. |
 | **P3** | **Seconde graine** des deux bras (50 steps, `data.seed=1`), avec P0 ; benchmarks n=500/500/500 sur les quatre modèles (base-G et K2-G, graines 0 et 1) | ≈ 6,1 $ de GRPO + ≈ 0,5 $ de benchmarks ≈ **6,6 $** | La dérive LaTeX revient sur la graine 1 → propriété du loop (à corriger par KL/entropie ou un format imposé). L'écart du loop sur les 1 500 items de benchmark, moyenné sur les deux graines, a un IC entièrement < 0 → le handicap est établi ; sinon, conclure « pas de différence détectable à ±2 points ». |
-| **P4** | **Continued pretraining léger** de la config retenue en P1 : 20 à 50 M tokens de texte général + maths (FineWeb-Edu / OpenWebMath), loss de LM ; option LoRA par itération (Relaxed Recursive Transformers) ou α appris | ≈ 5 $ (20 M tokens) à 12 $ (50 M), A100 ; nouveau code à écrire et tester sur CPU d'abord | Perplexité held-out loopé/base ≤ 1,01 et benchmarks sans GRPO à moins d'un point de base-0 → seulement alors, GRPO par-dessus. Ratio > 1,03 après 20 M tokens → revoir l'architecture (réinjection de l'entrée, porte apprise). |
-| P5 | GRPO plus long et plus difficile : 150 steps, lr 2–3e-6, tri dynamique des groupes, données difficiles (GSM8K filtré, MATH niveaux 1–3), deux bras | ≈ 17–19 $ (≈ 9,5 + 8 $) | À faire seulement si P1/P2 montrent que la boucle est utilisée. Succès : K2-G − base-G > 0 sur 1 500 items avec deux graines. |
-| P6 | K adaptatif (sortie anticipée à la Ouro, tête de halting) | > 10 $, beaucoup de code | Après P4, si une profondeur supplémentaire aide sur certains items (M2 par item). |
+| **P4 (révisé après la littérature)** | **SFT de la fenêtre seule, à la Xie et al. (2026)**. Solutions vérifiées produites par le modèle non bouclé : réponses justes de base-0/base-G sur le train GSM8K et MATH niveaux 1–3, quelques milliers d'exemples, génération SGLang. Fenêtre 12–15 dégelée, reste gelé, lr ≈ 1e-6 à 1e-5 ; option : porte ancrée bornée (‖δ‖ ≤ 0,4‖a‖, sortie initialisée à zéro) à la place de α. **Témoin indispensable** : même SFT sur le modèle non bouclé, mêmes couches dégelées. GRPO ensuite seulement. | ≈ 2 à 4 $ (quelques M tokens sur A100, + ≈ 0,3 $ de génération) ; nouveau code (boucle SFT, porte), à tester sur CPU d'abord | Loopé-SFT − témoin-SFT ≥ 0 sur les 400 items (IC), **MATH regardé à part** (l'injection d'entrée y coûte chez Huang B. et al.) → GRPO des deux bras par-dessus (P5). Loopé-SFT < témoin-SFT → essayer la porte, puis l'entraînement continu (ancien P4 : 20–50 M tokens, ≈ 5–12 $). |
+| P5 | GRPO après P4, sur les deux bras SFT : tri dynamique des groupes (0 < reward moyenne < 1, comme Dory1.0), données plus difficiles (GSM8K filtré, MATH niveaux 1–3), 100–150 steps, lr 1e-6 à 3e-6 | ≈ 17–19 $ (≈ 9,5 + 8 $) | **Plus jamais sur une boucle non entraînée** : aucun papier ne montre que le RL seul rend une boucle utile, et il peut au contraire apprendre à l'éviter (Marchenko et al.). Succès : K2 − témoin > 0 sur 1 500 items, deux graines. |
+| P6 | K adaptatif (sortie anticipée à la Ouro, tête de halting), ou distillation inter-profondeur (K=2 enseignant de K=1, comme Dory2.0) | > 10 $, beaucoup de code | Après P4/P5, si une profondeur supplémentaire aide sur certains items (M2 par item). |
 
-Budget : P0–P3 ≈ 7,7 $, ce qui **dépasse les 8,81 $ restant sous la limite de 25 $ du
-garde-fou avec très peu de marge** ; P4 ou P5 exigent `--budget-usd 50`, donc l'accord
-d'Ismaël. Ordre conseillé : P0 → P1 + P2 (même journée, ≈ 1,1 $) → décision → P3 ou P4.
+**Ce que la littérature change à l'ordre des pistes.**
+
+* **P4 passe avant P3 si P1/P2 ne trouvent pas de config sans entraînement à
+  parité.** C'est très probable : Chen L. et al. ne promettent que la parité, et
+  Marchenko et al. constatent qu'une boucle naïve se dégrade.
+* **P4 coûte moins cher que prévu.** Une SFT courte sur la fenêtre (110 mises à jour
+  chez Xie et al. ; LoopRes sur Qwen3.5-2B) remplace l'entraînement continu de 20–50 M
+  tokens comme premier essai.
+* **P3 reste utile pour la dérive de style**, mais elle répond à une question
+  secondaire. Elle peut attendre le résultat de P4, puisque le GRPO sur une boucle non
+  entraînée n'est plus la voie principale.
+* **P1** : ajouter la fenêtre 4–7 (§ 6). Sur les hybrides, la zone optimale n'est pas
+  établie.
+* **P2** : utiliser des lentilles par itération (coda lens) et donner aux sondes (M6)
+  le premier rôle. Lire cos(Δ₁, Δ₂) avec prudence (§ 7.2). Ajouter à M4 l'échange de
+  l'état DeltaNet d'itération 2 contre celui de l'itération 1 (§ 2.4, § 4.2).
+
+Budget : P0–P2 ≈ 1,1 $, puis P4 ≈ 2–4 $, ce qui **tient dans les 8,81 $ restant** sous
+la limite de 25 $ du garde-fou. P3 (≈ 6,6 $) et P5 exigent `--budget-usd 50`, donc
+l'accord d'Ismaël. Ordre conseillé : P0 → P1 + P2 (même journée, ≈ 1,1 $) → décision
+→ P4 → P5 (ou P3 si la dérive de style devient la question principale).
 
 ## 9. Limites de cette analyse
 
@@ -817,3 +850,159 @@ d'Ismaël. Ordre conseillé : P0 → P1 + P2 (même journée, ≈ 1,1 $) → dé
   bras.
 * Les coûts sont calculés sur le temps dans le conteneur (construction de l'image et
   démarrage exclus). Le tableau de bord Modal fait foi.
+* **Littérature.** Beaucoup de papiers cités datent de moins de deux mois, et aucun n'a
+  été reproduit. Plusieurs chiffres viennent de la partie des textes lue via résumé
+  automatique ; ils sont signalés comme tels. Aucun papier n'étudie un hybride *bouclé
+  sans entraînement puis passé en GRPO*, c'est-à-dire exactement notre cas. Les
+  conclusions « soutenues » du § 0 le sont par analogie avec des montages voisins, pas
+  par réplication.
+
+## 10. Bibliographie
+
+Références vérifiées sur leur page arXiv (titre, auteurs, date de v1) le 2026-12-27, sauf
+mention contraire. Les chiffres cités ont été lus dans le résumé ou le texte HTML. Le
+texte HTML n'a souvent été lu que sur ses premiers ≈ 40 000 caractères ; au-delà, il est
+passé par un résumé automatique. Les chiffres qui en viennent sont signalés « lu via
+résumé » dans le corps du document. Les **papiers de décembre 2026** sont marqués ★.
+
+### Modèles bouclés (récurrence en profondeur)
+
+* Geiping J., McLeish S., Jain N., Kirchenbauer J. et al. *Scaling up Test-Time Compute
+  with Latent Reasoning: A Recurrent Depth Approach* (Huginn). 7 févr. 2025.
+  [arXiv:2502.05171](https://arxiv.org/abs/2502.05171)
+* Zhu R.-J., Wang Z., Hua K., Zhang T. et al. *Scaling Latent Reasoning via Looped
+  Language Models* (Ouro). 29 oct. 2025. [arXiv:2510.25741](https://arxiv.org/abs/2510.25741)
+* Prairie H., Novack Z., Berg-Kirkpatrick T., Fu D. Y. *Parcae: Scaling Laws For Stable
+  Looped Language Models*. 14 avr. 2026. [arXiv:2604.12946](https://arxiv.org/abs/2604.12946)
+* ★ Wang Zekun, Geng S., Chen H., Sun C., Wang Zekai, Ge Y. *Polyphase Looped Language
+  Models*. 23 déc. 2026. [arXiv:2612.39608](https://arxiv.org/abs/2612.39608)
+* ★ Sarantinos K., Sarantinos G. *Marlin: Recurrent KV Memory for Looped Language
+  Models*. 23 déc. 2026. [arXiv:2612.39723](https://arxiv.org/abs/2612.39723)
+* Fishman M., Sun S., Acharya S., Ladhak F. et al. *Dory1.0-4B: A Looped
+  Normalized-GPT*. 2 nov. 2026. [arXiv:2611.03998](https://arxiv.org/abs/2611.03998)
+* ★ Ladhak F., Acharya S., Renduchintala A., Chmiel B. et al. (NVIDIA). *Dory2.0 4B: A
+  Looped Language Model That Teaches Itself*. Page de recherche, 22 déc. 2026, sans
+  article arXiv. <https://research.nvidia.com/labs/nemotron/dory2.0/>
+* ★ Z.ai (Zhipu). GLM-5.4, « first flagship model built on the Loop Transformer
+  architecture ». Fiche du modèle : <https://huggingface.co/zai-org/GLM-5.4>. Pas de
+  rapport technique. Le billet <https://z.ai/blog/glm-5.4> n'a pas pu être lu (délai
+  dépassé) ; les détails d'architecture cités viennent de la presse, par exemple
+  <https://www.tech360.tv/zhipu-opens-glm-5-4-weights-with-a-loop-transformer-at-754b>.
+* ★ Grok 4.8 (xAI) : message d'E. Musk sur X du 24 déc. 2026, rapporté par ForkLog le
+  25 déc. <https://forklog.com/en/musk-revises-grok-4-8-plans-announces-beta-version/>.
+  Aucune source technique.
+* Zeitoun A., Torroba-Hennigen L., Kim Y. *Hyperloop Transformers*. Avr. 2026.
+  [arXiv:2604.21254](https://arxiv.org/abs/2604.21254)
+* Huang B., Shi C., Chen J., Wen S. et al. *Towards Looped Models Done Right, Part I:
+  Topology, Input Injection, Recurrent-State Design*. 16 oct. 2026.
+  [arXiv:2610.23036](https://arxiv.org/abs/2610.23036)
+* Bae S., Fisch A., Harutyunyan H. et al. *Relaxed Recursive Transformers: Effective
+  Parameter Sharing with Layer-wise LoRA*. 28 oct. 2024.
+  [arXiv:2410.20672](https://arxiv.org/abs/2410.20672)
+
+### Boucler un modèle pré-entraîné (sans entraînement ou par conversion)
+
+* Chen L., Li J., Liang C., Lao N., Liu Q. *Training-Free Looped Transformers*. 22 mai
+  2026. [arXiv:2605.23872](https://arxiv.org/abs/2605.23872)
+* Wang S., Li B., Zhu T., Zhang G. et al. *Loop-μP: Residual Scaling and Hyperparameter
+  Transfer in Looped Transformers*. 16 juin 2026.
+  [arXiv:2606.18524](https://arxiv.org/abs/2606.18524)
+* Marchenko A., Bezrukov V., Kashurin O., Fedorova I. et al. *Closing the Loop: Practical
+  Training Recipes for Looped Language Models*. 30 sept. 2026 (v3 du 18 déc.).
+  [arXiv:2610.00673](https://arxiv.org/abs/2610.00673)
+* Sukthanker R. S., Cameron P. *There Is No Free Loop: When Does Looping a Trained Model
+  Pay for Its Inference Compute?* 30 oct. 2026.
+  [arXiv:2610.42030](https://arxiv.org/abs/2610.42030)
+* Hu Z., Zhang Y. *When Does Reusing Layers Help Multimodal Embeddings?* 15 nov. 2026.
+  [arXiv:2611.19827](https://arxiv.org/abs/2611.19827)
+* Zhao X., Xu H., Wang K., Luo Y. et al. *Unlocking the Power of Loops in Pretrained LLMs
+  with Loop Residuals* (LoopRes). 23 nov. 2026.
+  [arXiv:2611.31094](https://arxiv.org/abs/2611.31094)
+* ★ Xie B., Wei Y., Dong P., Zhang T. et al. *Post-Training Loops Work in Hybrid LLMs*.
+  21 déc. 2026. [arXiv:2612.35102](https://arxiv.org/abs/2612.35102)
+
+### RL sur modèles bouclés
+
+* Williams J., Tureci E. *Prioritize the Process, Not Just the Outcome: Rewarding Latent
+  Thought Trajectories Improves Reasoning in Looped Language Models* (RLTT). 11 févr.
+  2026. [arXiv:2602.10520](https://arxiv.org/abs/2602.10520)
+* Wang Y., Qian R., Li Y., Yao H. et al. *Recurrent Self-Improvement: Dynamic Cross-Loop
+  On-Policy Distillation for Looped Language Models*. 7 oct. 2026.
+  [arXiv:2610.10623](https://arxiv.org/abs/2610.10623)
+* Zhang L. *Beyond the Last Loop: Reinforcement Learning with a Teacher Extrapolated from
+  the Model Itself* (ELGO). 24 nov. 2026. [arXiv:2611.31939](https://arxiv.org/abs/2611.31939)
+* ★ Zhang B., Ma S., Gao Y., Zhang Y. et al. *Shallow Training, Deep Gains: Scaling
+  Reward Fine-Tuning Across Depths in Looped Models*. 2 déc. 2026.
+  [arXiv:2612.03067](https://arxiv.org/abs/2612.03067)
+
+### GRPO / RLVR : signal, entropie, généralisation
+
+* Shao Z., Wang P., Zhu Q. et al. *DeepSeekMath* (GRPO). 5 févr. 2024.
+  [arXiv:2402.03300](https://arxiv.org/abs/2402.03300)
+* Ahmadian A., Cremer C., Gallé M. et al. *Back to Basics: Revisiting REINFORCE Style
+  Optimization for Learning from Human Feedback in LLMs*. 22 févr. 2024.
+  [arXiv:2402.14740](https://arxiv.org/abs/2402.14740)
+* DeepSeek-AI, Guo D., Yang D. et al. *DeepSeek-R1*. 22 janv. 2025.
+  [arXiv:2501.12948](https://arxiv.org/abs/2501.12948)
+* Chu T., Zhai Y., Yang J. et al. *SFT Memorizes, RL Generalizes*. 28 janv. 2025.
+  [arXiv:2501.17161](https://arxiv.org/abs/2501.17161)
+* Yu Q., Zhang Z., Zhu R. et al. *DAPO: An Open-Source LLM Reinforcement Learning System
+  at Scale*. 18 mars 2025. [arXiv:2503.14476](https://arxiv.org/abs/2503.14476)
+* Liu Z., Chen C., Li W. et al. *Understanding R1-Zero-Like Training: A Critical
+  Perspective* (Dr. GRPO). 26 mars 2025. [arXiv:2503.20783](https://arxiv.org/abs/2503.20783)
+* Yue Y., Chen Z., Lu R. et al. *Does Reinforcement Learning Really Incentivize Reasoning
+  Capacity in LLMs Beyond the Base Model?* 18 avr. 2025.
+  [arXiv:2504.13837](https://arxiv.org/abs/2504.13837)
+* Mukherjee S., Yuan L., Hakkani-Tur D. et al. *Reinforcement Learning Finetunes Small
+  Subnetworks in Large Language Models*. 16 mai 2025.
+  [arXiv:2505.11711](https://arxiv.org/abs/2505.11711)
+* Cui G., Zhang Y., Chen J. et al. *The Entropy Mechanism of Reinforcement Learning for
+  Reasoning Language Models*. 28 mai 2025. [arXiv:2505.22617](https://arxiv.org/abs/2505.22617)
+* Shao R., Li S. S., Xin R. et al. *Spurious Rewards: Rethinking Training Signals in
+  RLVR*. 12 juin 2025 (PMLR v306). [arXiv:2506.10947](https://arxiv.org/abs/2506.10947)
+* Shenfeld I., Pari J., Agrawal P. *RL's Razor: Why Online Reinforcement Learning Forgets
+  Less*. 4 sept. 2025. [arXiv:2509.04259](https://arxiv.org/abs/2509.04259)
+* Park J. R., Kim J., Kim G., Jo J. et al. *Clip-Low Increases Entropy and Clip-High
+  Decreases Entropy in Reinforcement Learning of Large Language Models*. 30 sept. 2025.
+  [arXiv:2509.26114](https://arxiv.org/abs/2509.26114)
+* Chen P. et al. *Exploration vs Exploitation: Rethinking RLVR through Clipping, Entropy,
+  and Spurious Reward* (ICLR 2026). Déc. 2025.
+  [arXiv:2512.16912](https://arxiv.org/abs/2512.16912). Auteurs et date relevés via
+  moteur de recherche, page arXiv non ouverte.
+
+### Hybrides attention + récurrence linéaire
+
+* Afendulev K., Dontsov A., Tutubalina E., Korznikov A. *What Attention Recalls and
+  Recurrence Controls in Hybrid Language Models*. Findings of EMNLP 2026.
+  [arXiv:2609.04434](https://arxiv.org/abs/2609.04434). Auteurs relevés dans l'ACL
+  Anthology.
+* ★ Dubovikov K., Takáč M., Lahlou S. *How Hybrid Language Models Use Attention and
+  Recurrent State for In-Context Memory*. 17 déc. 2026, d'après le site miroir
+  deeplearn.org ; identifiant arXiv non confirmé.
+
+### Interprétabilité des modèles bouclés
+
+* Lu W., Yang Y., Lee K., Li Y. et al. *Latent Chain-of-Thought? Decoding the
+  Depth-Recurrent Transformer*. 2 juil. 2025. [arXiv:2507.02199](https://arxiv.org/abs/2507.02199)
+* Movahedi S., Milovanović V., Libo Feigin S., Theus A. et al. *Fixed-Point Reasoners:
+  Stable and Adaptive Deep Looped Transformers*. 16 juin 2026.
+  [arXiv:2606.18206](https://arxiv.org/abs/2606.18206)
+* Zhang T., Hu J., Peng Y., Xie T. *When Does Recurrence Become an Algorithm? Convergence
+  Selection in Weight-Tied Looped Transformers*. 22 juil. 2026.
+  [arXiv:2607.20594](https://arxiv.org/abs/2607.20594)
+* Wang W., Reid F. *Looped Transformers under the Jacobian Lens: Does the Global
+  Workspace Survive Recurrence?* 2026. [arXiv:2609.01924](https://arxiv.org/abs/2609.01924).
+  Auteurs relevés dans une citation, page arXiv non ouverte.
+* *Inside the Loop: A Mechanistic Study of Looped Transformers on Permutation Traversal*.
+  2026. [arXiv:2610.24135](https://arxiv.org/abs/2610.24135). Auteurs non relevés.
+* Liu W., Zheng H., Chen T., Dilip R. et al. *Decoding Looped Transformers Better for
+  (Almost) Free* (LoopCD). 1er oct. 2026. [arXiv:2610.02185](https://arxiv.org/abs/2610.02185)
+* ★ Li A., Ge Z., Qian J., Qiu W. *Looped Transformers Share One Feature Space and Repair
+  Removed Features*. 14 déc. 2026. [arXiv:2612.21288](https://arxiv.org/abs/2612.21288)
+
+### Retirées après vérification
+
+* « Licakova et al. (2026) », sur les ancres d'attention des hybrides bouclés :
+  introuvable.
+* Kaissis G. et al., arXiv:2602.10097 (*Step-resolved data attribution for looped
+  transformers*) : réel, mais il ne traite pas des cycles d'états qu'on lui attribuait.

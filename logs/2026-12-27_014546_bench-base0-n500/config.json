@@ -1,0 +1,28 @@
+{
+  "model_id": "Qwen/Qwen3.5-2B-Base",
+  "backend": "sglang",
+  "format": "fewshot",
+  "benchmarks": [
+    "gsm8k",
+    "math",
+    "hotpotqa"
+  ],
+  "configs": [
+    "baseline-cache",
+    "8-11:2:0.5"
+  ],
+  "sizes": {
+    "gsm8k": 500,
+    "math": 500,
+    "hotpotqa": 500
+  },
+  "max_new_tokens": {
+    "gsm8k": 384,
+    "math": 384,
+    "hotpotqa": 64
+  },
+  "batch_size": 64,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "seed": 0
+}

@@ -48,7 +48,44 @@ dans [`docs/journal.md`](docs/journal.md).
   8,81 $ sous la limite de 25 $.
 - Prochaine étape proposée (non lancée) : balayage α/K et fenêtre, sans
   entraînement et sur les checkpoints entraînés, et diagnostics
-  mécanistiques (≈ 1,1 $ à eux deux).
+  mécanistiques (≈ 1,1 $ à eux deux). Après le tour de littérature, l'étape
+  suivante est une SFT de la fenêtre seule contre un témoin entraîné à
+  l'identique (≈ 2–4 $), avant tout nouveau GRPO.
+
+## Nuit du 2026-12-27 — la fenêtre 8–11 marche
+
+Rapport complet : [`docs/rapport-nuit-2026-12-27.md`](docs/rapport-nuit-2026-12-27.md).
+
+- **Fenêtre 8–11, K=2, α=0,5, training-free : avantage +2,4 points
+  [+0,5 ; +4,2] sur 1 500 items appariés** (GSM8K 66,2 contre 64,4 ;
+  MATH 37,2 contre 37,0 ; HotpotQA EM 48,4 contre 43,2, F1 0,616 contre
+  0,557 ; n=500 chacun). La fenêtre 12–15 était la mauvaise fenêtre.
+- Sweep : K≥3 dégrade même à α=1/K (qui bat α=0,5 à K=3, prédiction
+  confirmée) ; fenêtre large 8–15 et 16–19 inférieures ; amortir le
+  premier passage seul (K1 α=0,5) coûte cher.
+- Checkpoint GRPO loopé évalué sans boucle = niveau du témoin GRPO :
+  le GRPO n'a pas appris à boucler, confirmé.
+- **SFT fenêtre seule** (`scripts/modal_sft.py`) : le loopé bat le témoin
+  SFT entraîné à l'identique dans toutes les variantes (chat/fewshot,
+  110/400 steps) et l'ablation K1 est inférieure à K2 : la boucle est
+  utilisée après SFT. Meilleure variante fewshot 110 steps lr 5e-6 :
+  61,8 / 37,8 / 50,0 (n=500) contre témoin 58,8 / 37,0 / 44,0. Mais la
+  SFT GSM8K seule dégrade GSM8K few-shot des deux bras : il faut des
+  données mixtes ou auto-distillées.
+- Garde-fou Modal ≈ 23–24 $ comptés sur 25 $ de crédits, réel inférieur.
+
+## Matin du 2026-12-27 — GRPO sur la fenêtre 8–11
+
+- **GRPO 50 steps sur 8–11, K=2, α=0,5** (3,07 $ réels) : reward des
+  10 derniers steps **0,880**, contre 0,877 (témoin non loopé) et 0,853
+  (12–15).
+- **Benchmarks n=500, loopé + GRPO contre témoin + GRPO** : GSM8K
+  71,2 / 69,6, MATH 38,6 / 36,4, HotpotQA EM 46,8 / 44,6 (F1
+  0,599 / 0,569) ; moyenne **52,2 contre 50,2, soit +2,0 points**,
+  contre +2,4 en training-free. Le GRPO conserve l'avantage d'une
+  fenêtre qui part déjà devant, en le déplaçant vers la tâche entraînée
+  (HotpotQA 48,4 → 46,8). Une seule graine, écarts par tâche dans les
+  IC individuels.
 
 ## Leçons
 
@@ -101,24 +138,42 @@ dans [`docs/journal.md`](docs/journal.md).
 
 ### Résultats
 
-- **Training-free ≠ gratuit en qualité sur ce modèle** : contrairement
-  aux gains rapportés dans la littérature citée au départ (récupération
-  d'une partie des gains entraînés), boucler Qwen3.5-2B-Base sans
-  entraînement dégrade GSM8K/MATH/HotpotQA, de plus en plus avec K.
-  Hypothèses à tester : α et fenêtre non optimaux (balayage perplexité
-  à faire), modèle Base déjà fort en maths, hybride DeltaNet jamais
-  bouclé dans la littérature citée. C'est précisément ce que le GRPO /
-  un continued pretraining doit corriger — ou infirmer.
-- **Un GRPO court ne répare pas la boucle.** 50 steps à lr 1e-6 sur GSM8K :
-  la politique se fiabilise (entropie ÷ 3, format, vote majoritaire) mais
-  apprend peu de neuf. Les deux bras gagnent autant, et 9 des 19 items
-  GSM8K cassés par le loop restent faux après GRPO (3 pour le témoin).
-  Pour que la fenêtre accepte sa propre sortie, il faut une loss dense
-  (continued pretraining), pas une récompense binaire.
+- **Training-free : tout dépend de la fenêtre.** Sur 12–15, boucler
+  Qwen3.5-2B-Base sans entraînement dégrade GSM8K/MATH/HotpotQA, de
+  plus en plus avec K. Sur **8–11, K=2, α=0,5, le même modèle gagne
+  +2,4 points [+0,5 ; +4,2] sur 1 500 items appariés**, porté par
+  HotpotQA (+5,2). Avant de conclure qu'une boucle a posteriori ne sert
+  à rien, balayer la fenêtre : le choix par défaut (milieu du réseau)
+  n'a rien d'optimal sur cet hybride.
+- **Un GRPO court ne répare pas une mauvaise boucle, mais conserve
+  l'avantage d'une bonne.** Sur 12–15, voir ci-dessous. Sur 8–11, qui
+  part déjà devant, le GRPO garde +2,0 points contre le témoin GRPO
+  apparié, en déplaçant le gain vers la tâche entraînée. Sur 12–15,
+  50 steps à lr 1e-6 sur GSM8K : la politique se fiabilise (entropie
+  ÷ 3, format, vote majoritaire) mais apprend peu de neuf. Les deux
+  bras gagnent autant, et 9 des 19 items GSM8K cassés par le loop
+  restent faux après GRPO (3 pour le témoin). Pour qu'une fenêtre en
+  retard accepte sa propre sortie, il faut une loss dense, pas une
+  récompense binaire. **La littérature le confirme** (§ 2.3 de
+  l'analyse) :
+  - aucune boucle a posteriori en retard n'a été rendue utile par RL seul ;
+  - sur des boucles Qwen3.5, le GRPO ne fait que ramener le loopé au niveau
+    de son jumeau (arXiv:2610.42030) — notre 8–11 échappe à ce scénario
+    parce qu'elle partait déjà devant ;
+  - laissé libre, le RL apprend même à moins boucler (arXiv:2610.00673).
+
+  Le signal dense le moins cher est une **SFT de la fenêtre seule**, sur des
+  solutions vérifiées du modèle non bouclé (Xie et al., arXiv:2612.35102 ;
+  LoopRes sur Qwen3.5-2B, arXiv:2611.31094), avant tout pré-entraînement
+  continu. **Toujours comparer à un témoin non bouclé entraîné à
+  l'identique** : sans lui, le gain de la SFT se confond avec celui de la
+  boucle.
 - **α scalaire = premier passage amorti aussi.** K=2, α=0,5 ≈ deux demi-pas
   (h + ½Δ + ½Δ' ≈ h + Δ) ; K=3, α=0,5 ≈ h + 1,5Δ, ce qui est cohérent avec
-  la chute de K3. Avant de conclure sur K, tester α = 1/K (prédiction, pas
-  encore mesurée).
+  la chute de K3. Mesuré chez nous : α = 1/K bat α = 0,5 à K=3, comme le
+  prédisent Chen L. et al. (arXiv:2605.23872) et Loop-μP
+  (arXiv:2606.18524), mais K=3 reste inférieur à K=2. Et sans
+  entraînement, mieux que la parité est possible : +2,4 points sur 8–11.
 - **Le loopé a dérivé vers LaTeX/markdown pendant le GRPO** (11 → 77 % des
   rollouts ; témoin stable vers 8 %), sans que la récompense favorise ce
   style. Réponses plus longues, plus coupées, sans marqueur. Une graine
@@ -144,6 +199,11 @@ dans [`docs/journal.md`](docs/journal.md).
   ne joue jamais (`ppo_kl` = 0) : le GRPO se réduit à REINFORCE avec une
   baseline de groupe. Et à 30 steps sur GSM8K, 60 % des groupes n'ont plus
   de signal.
+- **Vérifier chaque citation sur sa page arXiv avant de l'écrire.** Au
+  premier passage littérature, une référence était introuvable, et trois
+  identifiants réels étaient décrits avec un contenu qui n'était pas le leur.
+  Un chiffre lu dans un résumé automatique (et non dans le texte) se signale
+  comme tel.
 - Chaque lancement Modal est refusé si son plafond dépasse le budget
   restant ; les coûts réels sont très inférieurs aux plafonds
   (parité 0,10 $, vitesse 0,47 $).

@@ -74,7 +74,32 @@ def test_time_limit_gives_a_partial_run_not_an_error(tmp_path) -> None:
     assert "Not run (time limit reached)" in (logger.dir / "notes.md").read_text()
 
 
-@pytest.mark.parametrize("spec", ["12-15", "12-15:2", "13-16:2:0.5", "12-15:2:0.5/0.5/0.5", "baseline"])
+@pytest.mark.parametrize("prompt_format", ["fewshot", "chat"])
+def test_format_reaches_generation_and_notes(tmp_path, prompt_format) -> None:
+    seen = []
+
+    def generate(prompts, settings, config):
+        seen.append(settings)
+        return batch_of(["Varland"] * len(prompts))
+
+    logger = RunLogger("format", tmp_path)
+    run_benchmarks(None, FakeTokenizer(), logger, ["hotpotqa"], [BASE], sizes={"hotpotqa": 2}, load=_load,
+                   generate=generate, prompt_format=prompt_format)
+    chat = prompt_format == "chat"
+    assert seen[0].stop_strings == (() if chat else ("\n",))
+    assert seen[0].stop_token_ids == ((31, 30) if chat else (31,))
+    notes = (logger.dir / "notes.md").read_text()
+    assert f"**{prompt_format}**" in notes and ("<think></think>" in notes) == chat
+
+
+def test_plan_records_the_format() -> None:
+    assert make_plan(["gsm8k"], ["baseline-cache"])["format"] == "fewshot"
+    assert make_plan(["gsm8k"], ["baseline-cache"], prompt_format="chat")["format"] == "chat"
+    with pytest.raises(ValueError, match="unknown format"):
+        make_plan(["gsm8k"], ["baseline-cache"], prompt_format="raw")
+
+
+@pytest.mark.parametrize("spec",["12-15", "12-15:2", "13-16:2:0.5", "12-15:2:0.5/0.5/0.5", "baseline"])
 def test_bad_configs_are_refused(spec) -> None:
     with pytest.raises(ValueError):
         parse_config(spec)

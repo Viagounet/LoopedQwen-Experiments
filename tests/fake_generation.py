@@ -14,6 +14,15 @@ class FakeTokenizer:
     def __call__(self, text: str, add_special_tokens: bool = True) -> dict:
         return {"input_ids": [ord(c) % 30 for c in text[-8:]]}
 
+    unk_token_id = 29
+
+    def apply_chat_template(self, messages, **kwargs) -> str:
+        assert kwargs == {"tokenize": False, "add_generation_prompt": True, "enable_thinking": False}
+        return f"<user>{messages[0]['content']}</user><assistant><think></think>"
+
+    def convert_tokens_to_ids(self, token: str) -> int:
+        return {"<|im_end|>": 30}.get(token, self.unk_token_id)
+
     def __len__(self) -> int:
         return 32
 

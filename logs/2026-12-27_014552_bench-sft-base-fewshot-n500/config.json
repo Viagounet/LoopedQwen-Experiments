@@ -1,0 +1,24 @@
+{
+  "model_id": "/runs/2026-12-27_012917_sft-base-w811-fewshot/checkpoints/final",
+  "backend": "sglang",
+  "format": "fewshot",
+  "benchmarks": [
+    "math",
+    "hotpotqa"
+  ],
+  "configs": [
+    "baseline-cache"
+  ],
+  "sizes": {
+    "math": 500,
+    "hotpotqa": 500
+  },
+  "max_new_tokens": {
+    "math": 384,
+    "hotpotqa": 64
+  },
+  "batch_size": 64,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "seed": 0
+}

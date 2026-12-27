@@ -6,7 +6,10 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional, Sequence
 
-from .benchmarks import BENCHMARKS, Benchmark, Example, bootstrap_interval, load_examples, paired_difference, wilson_interval
+from .benchmarks import (
+    BENCHMARKS, Benchmark, Example, bootstrap_interval, load_examples, paired_difference, render_prompt, stop_criteria,
+    wilson_interval,
+)
 from .config import LoopConfig
 from .logging_utils import RunLogger, read_jsonl
 
@@ -83,6 +86,7 @@ def run_benchmarks(
     on_progress: Callable[[], None] = lambda: None,
     generate: Optional[Callable[[list[list[int]], Any, RunConfig], Any]] = None,
     report: bool = True,
+    prompt_format: str = "fewshot",
 ) -> list[dict[str, Any]]:
     """Evaluate every config on the same examples; returns the summaries.
 
@@ -102,17 +106,19 @@ def run_benchmarks(
             if config.loop:
                 wrapper.validate_config(config.loop)
 
-    eos = tokenizer.eos_token_id
-    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else eos
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
     deadline = None if max_seconds is None else time.monotonic() + max_seconds
     summaries: list[dict[str, Any]] = []
     for name in benchmarks:
         bench = BENCHMARKS[name]
         examples = load(bench, (sizes or {}).get(name, bench.default_n), seed)
-        prompts = [tokenizer(bench.prompt(e), add_special_tokens=False)["input_ids"] for e in examples]
+        texts = [render_prompt(bench, e, tokenizer, prompt_format) for e in examples]
+        prompts = [tokenizer(text, add_special_tokens=False)["input_ids"] for text in texts]
+        stop_strings, stop_ids = stop_criteria(bench, tokenizer, prompt_format)
+        logger.note(f"Prompt format of {name}: **{prompt_format}**. First prompt as sent:\n\n{_quote(texts[0], 6000)}")
         settings = GenerationSettings(
             max_new_tokens=(max_new_tokens or {}).get(name, bench.max_new_tokens), temperature=temperature,
-            top_p=top_p, seed=seed, stop_strings=bench.stop, stop_token_ids=(eos,),
+            top_p=top_p, seed=seed, stop_strings=stop_strings, stop_token_ids=stop_ids,
         )
         for config in configs:
             rows: list[dict[str, Any]] = []
@@ -177,6 +183,7 @@ def run_plan(
     options = {
         "sizes": plan["sizes"], "max_new_tokens": plan["max_new_tokens"], "batch_size": plan["batch_size"],
         "temperature": plan["temperature"], "top_p": plan["top_p"], "seed": plan["seed"], "on_progress": on_progress,
+        "prompt_format": plan.get("format", "fewshot"),  # plans written before the option
     }
     if plan["backend"] == "hf":
         from .eval import load_model_and_tokenizer

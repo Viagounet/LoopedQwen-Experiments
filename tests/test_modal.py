@@ -162,6 +162,8 @@ def _only_run(tmp_path) -> dict:
         ("modal_eval", "main", "run_eval", {}),
         ("modal_verl_grpo", "main", "run_grpo", {}),
         ("modal_verl_grpo", "main", "run_grpo", {"loop": "baseline"}),
+        ("modal_sft", "main", "run_sft", {}),
+        ("modal_sft", "main", "run_sft", {"loop": "baseline", "window": "12-15"}),
     ],
 )
 def test_entrypoints_go_through_the_budget_guard(load_script, tmp_path, script, entrypoint, function, arguments) -> None:
@@ -175,6 +177,17 @@ def test_entrypoints_go_through_the_budget_guard(load_script, tmp_path, script, 
     with pytest.raises(SystemExit, match="budget"):
         getattr(module, entrypoint)(budget_usd=0.01, **arguments)
     assert len(remote.launched) == 1
+
+
+@pytest.mark.parametrize("arguments, expected", [({}, "chat"), ({"data_format": "fewshot"}, "fewshot")])
+def test_sft_data_format_reaches_the_remote_settings(load_script, arguments, expected) -> None:
+    module = load_script("modal_sft")
+    module.main(**arguments)
+    (launched,) = module.run_sft.launched
+    assert launched[1]["sft"]["data_format"] == expected
+    with pytest.raises(SystemExit, match="data_format"):
+        module.main(data_format="raw")
+    assert len(module.run_sft.launched) == 1
 
 
 def test_sglang_images_use_the_locked_environment(load_script) -> None:
@@ -230,6 +243,7 @@ def test_a_launch_runs_at_most_twice() -> None:  # one restart allowed: Modal pr
         ("modal_benchmarks", ["run_bench", "run_speed_grid", "run_parity"]),
         ("modal_eval", ["run_eval"]),
         ("modal_verl_grpo", ["run_grpo"]),
+        ("modal_sft", ["run_sft"]),
     ],
 )
 def test_every_remote_function_claims_its_attempt_first(load_script, monkeypatch, tmp_path, script, functions) -> None:
@@ -241,7 +255,8 @@ def test_every_remote_function_claims_its_attempt_first(load_script, monkeypatch
     monkeypatch.setattr(module, "claim_attempt", refuse)
     for name in functions:
         function = getattr(module, name)
-        assert function.registered["retries"] == 0 and function.registered["max_containers"] == 1
+        containers = 2 if script == "modal_sft" else 1  # the two SFT arms may run side by side
+        assert function.registered["retries"] == 0 and function.registered["max_containers"] == containers
         others = [None] * (function.fn.__code__.co_argcount - 1)
         with pytest.raises(RuntimeError, match="claimed token"):
             function.fn(*others, "token")
@@ -348,6 +363,6 @@ def test_a_grpo_run_stopped_by_its_time_limit_is_reported(fake_verl, tmp_path) -
 def test_clients_need_neither_torch_nor_matplotlib() -> None:
     code = (
         "import sys; sys.modules['torch'] = sys.modules['matplotlib'] = None; "
-        "import looped_qwen.modal_common, looped_qwen.campaign, looped_qwen.verl_run, looped_qwen.grpo"
+        "import looped_qwen.modal_common, looped_qwen.campaign, looped_qwen.verl_run, looped_qwen.grpo, looped_qwen.sft"
     )
     subprocess.run([sys.executable, "-c", code], check=True, env={"PYTHONPATH": str(ROOT / "src")})

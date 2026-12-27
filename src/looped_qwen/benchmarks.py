@@ -1,4 +1,4 @@
-"""GSM8K, MATH and HotpotQA: loading, fixed few-shot prompts, answer extraction, scoring.
+"""GSM8K, MATH and HotpotQA: loading, fixed prompts (few-shot or chat), answer extraction, scoring.
 
 Torch-free; ``datasets`` is imported lazily. The few-shot examples were written for this
 project (not copied from a train split), so they cannot leak evaluation items.
@@ -40,6 +40,7 @@ class Benchmark:
     extract: Callable[[str], Optional[str]]
     score: Callable[[Optional[str], str], dict[str, float]]
     stop: tuple[str, ...]
+    chat: Callable[[Example], str]  # user message of the zero-shot chat format
 
 
 # --- numbers and GSM8K -------------------------------------------------------------------
@@ -202,6 +203,60 @@ def prompt_hotpot(example: Example) -> str:
 # --- datasets ----------------------------------------------------------------------------
 
 
+# --- chat format --------------------------------------------------------------------------
+# Zero-shot user messages. Without shots, each one has to state the answer format that the
+# (unchanged) extraction looks for.
+
+
+def chat_gsm8k(example: Example) -> str:
+    return f"Question: {example.question}\n\nEnd your answer with one line '#### <number>'."
+
+
+def chat_math(example: Example) -> str:
+    return f"Problem: {example.question}\n\nPut your final answer in \\boxed{{}}."
+
+
+def chat_hotpot(example: Example) -> str:
+    return (
+        "Answer the question with a few words taken from the paragraphs. Reply with the answer only.\n\n"
+        f"Paragraphs:\n{example.context}\nQuestion: {example.question}"
+    )
+
+
+FORMATS = ("fewshot", "chat")
+#: Turn terminators of the chat format; which one is the tokenizer's EOS depends on the checkpoint.
+CHAT_END_TOKENS = ("<|im_end|>", "<|endoftext|>")
+
+
+def render_prompt(benchmark: Benchmark, example: Example, tokenizer: Any, prompt_format: str = "fewshot") -> str:
+    """Prompt text; ``chat`` uses the template call of GRPO and SFT (``sft.encode_example``)."""
+    if prompt_format == "fewshot":
+        return benchmark.prompt(example)
+    if prompt_format != "chat":
+        raise ValueError(f"unknown format {prompt_format!r}; known: {FORMATS}")
+    return tokenizer.apply_chat_template(
+        [{"role": "user", "content": benchmark.chat(example)}],
+        tokenize=False, add_generation_prompt=True, enable_thinking=False,
+    )
+
+
+def stop_criteria(benchmark: Benchmark, tokenizer: Any, prompt_format: str) -> tuple[tuple[str, ...], tuple[int, ...]]:
+    """``(stop strings, stop token ids)``.
+
+    In chat format the answer ends with its turn: the few-shot stop strings do not apply (a
+    leading newline would empty a HotpotQA answer).
+    """
+    eos = tokenizer.eos_token_id
+    if prompt_format == "fewshot":
+        return benchmark.stop, (eos,)
+    ids = [eos]
+    for token in CHAT_END_TOKENS:
+        index = tokenizer.convert_tokens_to_ids(token)
+        if index is not None and index != getattr(tokenizer, "unk_token_id", None) and index not in ids:
+            ids.append(index)
+    return (), tuple(ids)
+
+
 def _parse_gsm8k(row: Mapping[str, Any], index: int) -> Example:
     gold = extract_gsm8k(row["answer"])
     if gold is None:
@@ -238,17 +293,17 @@ BENCHMARKS: dict[str, Benchmark] = {
     "gsm8k": Benchmark(
         name="gsm8k", dataset="openai/gsm8k", config="main", split="test", default_n=200, max_new_tokens=384,
         prompt_tokens_estimate=420, parse=_parse_gsm8k, prompt=prompt_gsm8k, extract=extract_gsm8k,
-        score=score_exact_number, stop=("\nQuestion:",),
+        score=score_exact_number, stop=("\nQuestion:",), chat=chat_gsm8k,
     ),
     "math": Benchmark(
         name="math", dataset="DigitalLearningGmbH/MATH-lighteval", config="default", split="test", default_n=100,
         max_new_tokens=384, prompt_tokens_estimate=380, parse=_parse_math, prompt=prompt_math,
-        extract=extract_boxed, score=score_math, stop=("\nProblem:",),
+        extract=extract_boxed, score=score_math, stop=("\nProblem:",), chat=chat_math,
     ),
     "hotpotqa": Benchmark(
         name="hotpotqa", dataset="hotpotqa/hotpot_qa", config="distractor", split="validation", default_n=100,
         max_new_tokens=64, prompt_tokens_estimate=1500, parse=_parse_hotpot, prompt=prompt_hotpot,
-        extract=extract_short_answer, score=score_qa, stop=("\n",),
+        extract=extract_short_answer, score=score_qa, stop=("\n",), chat=chat_hotpot,
     ),
 }
 

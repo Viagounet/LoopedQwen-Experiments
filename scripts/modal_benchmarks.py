@@ -157,12 +157,12 @@ def _gpu(function, gpu: str, timeout_minutes: int):
 def bench(
     name: str = "benchmarks", benchmarks: str = "gsm8k,math,hotpotqa", configs: str = DEFAULT_CONFIGS, n: int = 0,
     max_new_tokens: int = 0, batch_size: int = 16, seed: int = 0, backend: str = "hf", gpu: str = "L4",
-    model_id: str = DEFAULT_MODEL, timeout_minutes: int = 60, budget_usd: float = 25.0,
+    model_id: str = DEFAULT_MODEL, timeout_minutes: int = 60, budget_usd: float = 25.0, format: str = "fewshot",
 ) -> None:
     from looped_qwen.bench_plan import describe_plan, make_plan, total_seconds
 
     plan = make_plan(_csv(benchmarks), _csv(configs), n, max_new_tokens, batch_size, seed=seed, model_id=model_id,
-                     backend=backend)
+                     backend=backend, prompt_format=format)
     print(describe_plan(plan, gpu))
     # Stop between batches early enough to draw the figures before the hard timeout.
     max_seconds = max(60.0, timeout_minutes * 60 - 300.0)
